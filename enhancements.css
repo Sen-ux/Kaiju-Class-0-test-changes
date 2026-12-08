@@ -8,3 +8,7 @@
   #detail.scan .detail-top{box-shadow:0 3px 0 #ffc400}
   @keyframes dossier-reveal{from{clip-path:inset(0 0 100% 0);filter:brightness(1.35)}to{clip-path:inset(0);filter:none}}
 }
+
+/* Keep the bold condensed title legible without changing its identity. */
+.hero h1 { letter-spacing: .025em; }
+.hero h1 em { letter-spacing: .005em; }

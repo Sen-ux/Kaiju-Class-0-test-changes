@@ -43,7 +43,7 @@ The eight MP3s have been uploaded under assets/music/. Do not rename the tracks 
 
 ## Personnel directory order
 
-Recruit squads appear first, in order: Squad 01 Vanguard, Squad 02 Bastion, Squad 03 Reconnaissance, Squad 04 Wildcards, Squad 05 Irregulars. First Division, National Command, Research & Development, Training, Central Command and KES Crew 07 follow in distinct groups. Search and affiliation filtering preserve that grouping and order.
+Recruit squads appear first, in order: Squad 01 Vanguard, Squad 02 Bastion, Squad 03 Reconnaissance, Squad 04 Wildcards, Squad 05 Irregulars. First Division (D01), National Command (D02), Training (D03), Central Command (D04), Research & Development (D05) and KES Crew 07 (D06) follow in distinct groups, keeping the black-and-yellow KDC departments together, followed by blue R&D and orange KES. Search and affiliation filtering preserve that grouping and order.
 
 ## Personnel files
 
@@ -51,14 +51,45 @@ Each recruit has an explicit numbered squad affiliation beside their name; other
 
 ## KDC Archive Terminal interface
 
-The 2038 interface uses a shared terminal.css layer: industrial yellow native scrollbars (browser support varies), angular controls, module-coded navigation, registry panels and consistent audio/record styling. Personnel groups are collapsible, with Vanguard open by default. Expand/collapse all affects the visible groups; unfiltered preferences are remembered locally. Searching or choosing an affiliation opens matching groups automatically without changing the saved unfiltered preferences.
+The 2038 interface uses a shared terminal.css layer: smooth solid-yellow native scrollbars with plain dark tracks, including the audio playlist (browser support varies), angular controls, module-coded navigation, registry panels and consistent audio/record styling. Personnel groups are collapsible, with Vanguard open by default. Expand/collapse all affects the visible groups; unfiltered preferences are remembered locally. Searching or choosing an affiliation opens matching groups automatically without changing the saved unfiltered preferences.
 
 ## Fictional terminal entry
 
-New tab sessions begin with a KDC-GUEST terminal entry screen. The guest identifier is static display text, and any non-empty fictional access code is accepted. The terminal uses an editable console text region, with no native input, password field, HTML form, or password-masking CSS. Characters are represented solely by bullets. The original input is not retained, transmitted, logged or stored; only a session-open flag is held in sessionStorage. These changes reduce password-manager detection, but individual browser extensions may behave differently. The site is revealed after an access-granted transition, and soundtrack playback is attempted synchronously from the submit gesture (respecting the saved audio OFF preference). Refreshes within the same tab session bypass the entry sequence. This is a visual story device, not authentication or access control; the static archive remains public.
+New tab sessions begin with a KDC-ADM-TEMP terminal entry screen. The issued temporary administrative identifier is static display text, and any non-empty fictional access code is accepted. The in-universe clearance is session-limited and read-only. The entry progress bar uses a continuous solid yellow fill. The terminal uses an editable console text region, with no native input, password field, HTML form, or password-masking CSS. Characters are represented solely by bullets. The original input is not retained, transmitted, logged or stored; only a session-open flag is held in sessionStorage. These changes reduce password-manager detection, but individual browser extensions may behave differently. The site is revealed after an access-granted transition, and soundtrack playback is attempted synchronously from the submit gesture (respecting the saved audio OFF preference). Refreshes within the same tab session bypass the entry sequence. This is a visual story device, not authentication or access control; the static archive remains public.
 
 After the access-granted progress animation, the archive is rendered beneath an opaque dark layer and the entry overlay. A short CRT power-off transition compresses the terminal image into a continuous warm-yellow phosphor line, contracts it to a point and fades away against the dark background. An explicit 840 ms timer starts when the CRT completes; the opaque veil remains fully opaque for that hold, followed by a separate 650 ms fade. The script and stylesheet URLs are versioned to prevent older cached entry assets from being reused. Browser performance marks kdc-crt-complete and kdc-archive-fade-start identify the two timing boundaries. The archive remains inert until the fade finishes. Reduced-motion visitors bypass both effects; animation completion and timeout fallbacks release the interface.
 
 ## Archive module navigation
 
-All hash-based module links (header navigation, home call-to-action buttons, link cards, and browser history) share subtle page transitions. Ordinary modules fade out over 140 ms and in over 240 ms. Armaments and Historical Kaiju Archive display distinct automatic public-reference clearance panels, respectively Central Command and Research & Development; they fade in over 150 ms, hold for 1100 ms, then fade out over 240 ms. The panels are fictional, read-only confirmations, not real access controls or permission to activate equipment. Initial/deep-linked page rendering and reduced-motion mode bypass these transitions. Each registry clearance is displayed once per browser-tab session, with independently stored completion flags. Returning to an authorised registry uses the ordinary page transition, including after refreshes. Interrupted clearance displays may replay if the full confirmation was not shown. R&D uses a distinct blue-and-yellow department palette across its clearance screen, archive interface, scientific personnel group and dossiers. Central Command retains the standard yellow scheme. Rapid navigation cancels the old handover; soundtrack playback and the main entry animation are unchanged.
+All hash-based module links (header navigation, home call-to-action buttons, link cards, and browser history) share subtle page transitions. Ordinary modules fade out over 140 ms and in over 240 ms. Armaments and Historical Kaiju Archive display distinct automatic administrative records clearance panels, respectively Central Command and Research & Development; they fade in over 150 ms, hold for 1100 ms, then fade out over 240 ms. The panels are fictional, read-only confirmations, not real access controls or permission to activate equipment. Initial/deep-linked page rendering and reduced-motion mode bypass these transitions. Each registry clearance is displayed once per browser-tab session, with independently stored completion flags. Returning to an authorised registry uses the ordinary page transition, including after refreshes. Interrupted clearance displays may replay if the full confirmation was not shown. R&D uses a distinct blue-and-yellow department palette across its clearance screen, archive interface, scientific personnel group and dossiers. Central Command retains the standard yellow scheme. Rapid navigation cancels the old handover; soundtrack playback and the main entry animation are unchanged.
+
+## Audio dock and page footer
+
+The audio controls sit at the upper-right beneath the sticky navigation and terminal status bar. The playlist opens downwards and is bounded by the available viewport height. Large displays use the side gutter; smaller screens reserve a compact control strip. The old bottom audio clearance padding has been removed, and the full-height flex layout places the footer flush at the end of both short and long pages.
+
+## Civilian recovery services / KES
+
+The Carcass removal navigation module (#recovery) presents independent Kaidō Environmental Services in a civilian industrial orange-and-white layout. It uses ordinary page transitions without a military clearance terminal. Existing Crew 07 records remain the source of all four interactive staff links and share an orange affiliation treatment. The three editorial features alternate image left/right/left on desktop and stack on mobile.
+
+Upload the following WebP images to `assets/recovery/` (placeholders remain until files are available):
+
+- `emblem.webp` — official KES emblem, square with transparent or white background.
+- `crew-07.webp` — Crew 07 group photo with named and unnamed recovery personnel and a neutralised kaiju in the background, landscape 16:10 or 16:9.
+- `hazardous-materials.webp` — protective/hazmat work and specialist recovery equipment, landscape 16:10 or 16:9.
+- `hana-umezawa-at-work.webp` — Hana Umezawa environmental work portrait, landscape 16:10 or 16:9.
+
+No imagery or new roster entries are fabricated by the website. The emblem and three photographs are intentionally pending.
+
+## National Kaiju Incident Register (NKIR)
+
+The World module now includes a historical register after Detection and response and before the timeline. It lazy-loads 240 published entries (239 incidents + 1908 evidence) and a simplified local 47-prefecture boundary file. Five visualisation modes, filtered equal-weight heat density, clustered selectable markers, base directory, Kantō detail, indicative coverage circles, zoom/pan, expanded view, combined filters, synchronised historical year-range sliders, report details and aggregate known-value statistics are included. Historical uncertainty and comparable fictional 2038 yen are explicit. The 30 archive records remain unchanged and link to their dossiers via the existing detail interface. Source attribution and caveats: [data/NKIR-SOURCES.md](data/NKIR-SOURCES.md). Smooth scrollbars, all audio assets, existing route/entry timings and departmental themes are preserved.
+
+## Fortitude scale and Director-General's statement
+
+The Peak Fortitude map mode includes a narrow vertical F0–F10 ruler on the right, with the six existing classification colours and a separate unknown-fortitude swatch. It occupies its own space rather than covering map markers, and is hidden in other visualisation modes. Switching modes adjusts the map viewport; reset restores the original full-width density view.
+
+The homepage includes a fictional public statement from Director-General Masanori Kurose (personnel file 16), after the headline statistics and before Beyond the sirens. The quotation and statement are new in-universe copy. Upload a separate 3:4 portrait to `assets/characters/masanori-kurose-portrait.webp` (WebP preferred; e.g. 900×1200). The pending image slot automatically disappears on successful image load. The existing personnel portrait path is unchanged.
+
+## Personnel character voices
+
+Every one of the 32 personnel records includes a short, original in-universe `quote` field in `data/world.json`. Quotes reflect existing personality, duties and initial-story circumstances without revealing future story developments. The personnel card displays the quote beneath the role and above the RCP or non-combat indicator, with right-aligned text and department-specific accent; the expanded dossier repeats the same quote. No original character fields or stats have changed.
