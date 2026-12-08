@@ -19,3 +19,9 @@
 #personnel .personnel-toggle:is([data-group="National Command"],[data-group="First Division"],[data-group="Central Command"],[data-group="Training"],[data-group="Research & Development"],[data-group="KES Crew 07"]) .group-code{display:flex;align-items:center;justify-content:center;min-width:0;padding:4px;white-space:nowrap;line-height:1;font-size:17px;letter-spacing:0;text-align:center}
 @media(max-width:760px){#personnel .personnel-toggle:is([data-group="National Command"],[data-group="First Division"],[data-group="Central Command"],[data-group="Training"],[data-group="Research & Development"],[data-group="KES Crew 07"]) .group-code{font-size:13px}}
 @media(max-width:400px){#personnel .personnel-toggle:is([data-group="National Command"],[data-group="First Division"],[data-group="Central Command"],[data-group="Training"],[data-group="Research & Development"],[data-group="KES Crew 07"]) .group-code{font-size:11px}}
+
+/* Smooth accordions: clip only during the height animation. */
+#personnel .personnel-group-panel{display:flow-root;min-width:0}
+#personnel .personnel-group-panel.is-sliding{overflow:hidden}
+#personnel .group-toggle-symbol{transition:background-color .18s ease,color .18s ease,border-color .18s ease}
+@media(prefers-reduced-motion:reduce){#personnel .group-toggle-symbol{transition:none}}

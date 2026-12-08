@@ -197,7 +197,23 @@ function isFiltering(){return Boolean($('#person-search').value.trim()||$('#pers
 function isGroupExpanded(group){const states=isFiltering()?filterGroupState:groupState;return Object.prototype.hasOwnProperty.call(states,group)?states[group]:isFiltering()||group==='National Command';}
 function setGroupExpanded(group,open){if(isFiltering())filterGroupState[group]=open;else{groupState[group]=open;saveGroupState();}}
 function updateGroupControls(){const toggles=[...$('#person-list').querySelectorAll('.personnel-toggle')];$('#person-expand').disabled=!toggles.some(b=>b.getAttribute('aria-expanded')==='false');$('#person-collapse').disabled=!toggles.some(b=>b.getAttribute('aria-expanded')==='true');}
-function applyGroupExpansion(button,open){const group=button.dataset.group;const target=document.getElementById(button.getAttribute('aria-controls'));if(!target)return;setGroupExpanded(group,open);button.setAttribute('aria-expanded',String(open));target.hidden=!open;button.closest('.personnel-group').classList.toggle('is-expanded',open);button.querySelector('.group-toggle-symbol').textContent=open?'−':'+';button.querySelector('.group-toggle-state').textContent=open?'COLLAPSE':'EXPAND';}
+// Animate the outer panel, keeping card padding, borders and natural height intact.
+const groupAnimations=new WeakMap();
+function applyGroupExpansion(button,open){
+const group=button.dataset.group,target=document.getElementById(button.getAttribute('aria-controls'));if(!target||button.getAttribute('aria-expanded')===String(open))return;
+const start=target.hidden?0:target.getBoundingClientRect().height,opacity=target.hidden?.78:Number(getComputedStyle(target).opacity);
+const previous=groupAnimations.get(target);if(previous){groupAnimations.delete(target);previous.cancel();}
+setGroupExpanded(group,open);button.setAttribute('aria-expanded',String(open));button.closest('.personnel-group').classList.toggle('is-expanded',open);button.querySelector('.group-toggle-symbol').textContent=open?'−':'+';button.querySelector('.group-toggle-state').textContent=open?'COLLAPSE':'EXPAND';
+if(!open&&target.contains(document.activeElement))button.focus({preventScroll:true});
+target.inert=!open;
+const finish=()=>{target.hidden=!open;target.classList.remove('is-sliding');};
+if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||typeof target.animate!=='function'){finish();return;}
+target.hidden=false;target.classList.add('is-sliding');const end=open?target.getBoundingClientRect().height:0;
+if(Math.abs(start-end)<1){finish();return;}
+const animation=target.animate([{height:start+'px',opacity},{height:end+'px',opacity:open?1:.78}],{duration:open?280:220,easing:'cubic-bezier(.22,.61,.36,1)',fill:'both'});
+groupAnimations.set(target,animation);
+animation.onfinish=()=>{if(groupAnimations.get(target)!==animation)return;groupAnimations.delete(target);finish();animation.cancel();};
+}
 function persons(){
 const q=norm($('#person-search').value.trim()),g=$('#person-group').value;
 const key=q+'|'+g;if(key!==lastFilterKey){filterGroupState={};lastFilterKey=key;}
@@ -209,7 +225,7 @@ const members=list.filter(r=>r.group===group).sort((a,b)=>String(a.id).localeCom
 if(!members.length)return '';
 const open=isGroupExpanded(group),id='person-group-content-'+i,code=short||'--';
 const head=tier===tierShown?'':'<div class="tier-head" role="heading" aria-level="2">'+esc(tierShown=tier)+'</div>';
-return head+'<section class="personnel-group'+(group==='National Command'||group==='First Division'?' command-unit':'')+(group==='Research & Development'?' rd-personnel-group':group==='KES Crew 07'?' kes-personnel-group':'')+(open?' is-expanded':'')+'" aria-labelledby="person-group-heading-'+i+'"><h2 class="personnel-group-title" id="person-group-heading-'+i+'"><button class="personnel-toggle" type="button" data-group="'+esc(group)+'" aria-expanded="'+open+'" aria-controls="'+id+'"><span class="group-code" aria-hidden="true">'+esc(code)+'</span><span class="group-label"><span class="eyebrow">'+esc(label)+'</span><span class="group-name">'+esc(title)+'</span></span><span class="group-count"><span>'+String(members.length).padStart(2,'0')+'</span><small>'+(members.length===1?'FILE':'FILES')+'</small></span><span class="group-toggle-indicator"><span class="group-toggle-state">'+(open?'COLLAPSE':'EXPAND')+'</span><span class="group-toggle-symbol" aria-hidden="true">'+(open?'−':'+')+'</span></span></button></h2><div class="personnel-group-content" id="'+id+'"'+(open?'':' hidden')+'><div class="cards">'+members.map(personCard).join('')+'</div></div></section>';
+return head+'<section class="personnel-group'+(group==='National Command'||group==='First Division'?' command-unit':'')+(group==='Research & Development'?' rd-personnel-group':group==='KES Crew 07'?' kes-personnel-group':'')+(open?' is-expanded':'')+'" aria-labelledby="person-group-heading-'+i+'"><h2 class="personnel-group-title" id="person-group-heading-'+i+'"><button class="personnel-toggle" type="button" data-group="'+esc(group)+'" aria-expanded="'+open+'" aria-controls="'+id+'"><span class="group-code" aria-hidden="true">'+esc(code)+'</span><span class="group-label"><span class="eyebrow">'+esc(label)+'</span><span class="group-name">'+esc(title)+'</span></span><span class="group-count"><span>'+String(members.length).padStart(2,'0')+'</span><small>'+(members.length===1?'FILE':'FILES')+'</small></span><span class="group-toggle-indicator"><span class="group-toggle-state">'+(open?'COLLAPSE':'EXPAND')+'</span><span class="group-toggle-symbol" aria-hidden="true">'+(open?'−':'+')+'</span></span></button></h2><div class="personnel-group-panel" id="'+id+'"'+(open?'':' hidden inert')+'><div class="personnel-group-content"><div class="cards">'+members.map(personCard).join('')+'</div></div></div></section>';
 }).join('')||empty;
 updateGroupControls();
 }
