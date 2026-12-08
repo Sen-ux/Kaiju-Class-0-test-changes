@@ -1,0 +1,64 @@
+# Kaiju Class-0 — World Archive
+
+Static companion website for the fictional 2038 military science-fiction setting. No framework, dependencies or build step.
+
+## Preview and publish
+
+Run `python -m http.server 8000` in the repository root and visit http://localhost:8000. The JSON files are fetched over HTTP; opening index.html directly may not work.
+
+For GitHub Pages: Settings → Pages → Deploy from a branch → main → / (root) → Save. The usual project URL is https://sen-ux.github.io/Kaiju-Class-0/ after deployment. The site does not require an API key or backend.
+
+## Artwork
+
+Missing images show intentional archive placeholders. Upload the existing promotional cover as `assets/cover.webp`. Character portraits go in `assets/characters/`, historical kaiju in `assets/archive/`, Numbered Series in `assets/armaments/`. Each exact filename is set in data/world.json or data/archive.json. WebP is the default; change the image field if uploading PNG instead. Use original artwork only. The existing cover is a promotional depiction, not a declaration of Stillpoint's permanent assignment.
+
+## Data
+
+- data/world.json: 32 personnel profiles, 6 divisions, 10 historical milestones, 6 Numbered Series systems.
+- data/archive.json: 30 selected historical records, casualty figures and concise suppression summaries, transcribed from the historical archive pack. These are fictional examples and do not constrain generated story encounters.
+- index.html: navigation, world lore, landing page, registry views.
+- styles.css: black, ivory and industrial yellow visual identity.
+- app.js: navigation, filtering and accessible record dialogs.
+
+The site deliberately does not reveal Nao's latent Stillpoint compatibility in the public personnel file. No story-specific OOC.AI URL was supplied, so the launch link goes to OOC.AI's homepage; replace the URL once the story is published.
+
+The archive summaries are condensed for this first version; the original detailed dossier pack remains the source for expanded descriptions. No artwork is included yet.
+
+## Audio archive (Vol. 01)
+
+The floating audio player uses native HTML audio, a sequential loop, track selection, seek, play/pause, mute and volume controls. Playback is attempted automatically on entry unless the visitor has previously switched music off. If the browser blocks audible autoplay, the player displays PLAY and retries on the first ordinary user interaction or an explicit play request. The panel may be collapsed without interrupting playback, and track and volume preferences are stored locally. Default volume is 20%.
+
+Place the original eight MP3s under `assets/music/` with their exact filenames (including spaces and capitalisation):
+```
+01-Same Time Tomorrow.mp3
+02-Keep The Line Open.mp3
+03-Half a Second.mp3
+04-Second Shift.mp3
+05-Still Around.mp3
+06-In Between.mp3
+07-Nothing on the Schedule.mp3
+08-Out of Office.mp3
+```
+The eight MP3s have been uploaded under assets/music/. Do not rename the tracks unless you also update audio-player.js.
+
+## Personnel directory order
+
+Recruit squads appear first, in order: Squad 01 Vanguard, Squad 02 Bastion, Squad 03 Reconnaissance, Squad 04 Wildcards, Squad 05 Irregulars. First Division, National Command, Research & Development, Training, Central Command and KES Crew 07 follow in distinct groups. Search and affiliation filtering preserve that grouping and order.
+
+## Personnel files
+
+Each recruit has an explicit numbered squad affiliation beside their name; other personnel retain their department or division. Current and historical Numbered Series assignments are recorded separately from personalised equipment. Opening a personnel file displays its biographical overview, initial RCP where applicable, appearance, career background, personality, duties, equipment, strengths, limitations and team relationships.
+
+## KDC Archive Terminal interface
+
+The 2038 interface uses a shared terminal.css layer: industrial yellow native scrollbars (browser support varies), angular controls, module-coded navigation, registry panels and consistent audio/record styling. Personnel groups are collapsible, with Vanguard open by default. Expand/collapse all affects the visible groups; unfiltered preferences are remembered locally. Searching or choosing an affiliation opens matching groups automatically without changing the saved unfiltered preferences.
+
+## Fictional terminal entry
+
+New tab sessions begin with a KDC-GUEST terminal entry screen. The guest identifier is static display text, and any non-empty fictional access code is accepted. The terminal uses an editable console text region, with no native input, password field, HTML form, or password-masking CSS. Characters are represented solely by bullets. The original input is not retained, transmitted, logged or stored; only a session-open flag is held in sessionStorage. These changes reduce password-manager detection, but individual browser extensions may behave differently. The site is revealed after an access-granted transition, and soundtrack playback is attempted synchronously from the submit gesture (respecting the saved audio OFF preference). Refreshes within the same tab session bypass the entry sequence. This is a visual story device, not authentication or access control; the static archive remains public.
+
+After the access-granted progress animation, the archive is rendered beneath an opaque dark layer and the entry overlay. A short CRT power-off transition compresses the terminal image into a continuous warm-yellow phosphor line, contracts it to a point and fades away against the dark background. An explicit 840 ms timer starts when the CRT completes; the opaque veil remains fully opaque for that hold, followed by a separate 650 ms fade. The script and stylesheet URLs are versioned to prevent older cached entry assets from being reused. Browser performance marks kdc-crt-complete and kdc-archive-fade-start identify the two timing boundaries. The archive remains inert until the fade finishes. Reduced-motion visitors bypass both effects; animation completion and timeout fallbacks release the interface.
+
+## Archive module navigation
+
+All hash-based module links (header navigation, home call-to-action buttons, link cards, and browser history) share subtle page transitions. Ordinary modules fade out over 140 ms and in over 240 ms. Armaments and Historical Kaiju Archive display distinct automatic public-reference clearance panels, respectively Central Command and Research & Development; they fade in over 150 ms, hold for 1100 ms, then fade out over 240 ms. The panels are fictional, read-only confirmations, not real access controls or permission to activate equipment. Initial/deep-linked page rendering and reduced-motion mode bypass these transitions. Each registry clearance is displayed once per browser-tab session, with independently stored completion flags. Returning to an authorised registry uses the ordinary page transition, including after refreshes. Interrupted clearance displays may replay if the full confirmation was not shown. R&D uses a distinct blue-and-yellow department palette across its clearance screen, archive interface, scientific personnel group and dossiers. Central Command retains the standard yellow scheme. Rapid navigation cancels the old handover; soundtrack playback and the main entry animation are unchanged.
