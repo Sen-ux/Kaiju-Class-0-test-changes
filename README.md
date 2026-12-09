@@ -113,3 +113,9 @@ Six additional fictional systems extend the registry to twelve without modifying
 ## Site view
 
 Each map incident can open a generated 3D site view (fictional geometry, not a real place): use **Enter site view**, or keep zooming into a single incident dot at maximum map zoom. Code: `site-view.js`; Three.js r160 (MIT) is in `vendor/` and loads only on demand.
+
+### Immersive reconstruction viewer (test v3)
+
+The 3D viewer is a fictional, seeded reconstruction, not a surveyed scene or historical record. Architecture is selected from eight environment families (urban, residential, industrial, regional, woodland, agricultural, coastal and offshore), with distinct building forms, streets, terrain and contextual details. Damage geometry and the shaded damage corridor are generated from the recorded incident context, not actual building assessments. All recorded incident data remains unchanged.
+
+Amber markers indicate an illustrative neutralisation or evidence recovery area; cyan markers indicate recorded responding divisions or organisations with modelled representative detachment sizes and positions. Those counts are not total deployment headcounts, casualty counts, confirmed troop locations or new canon. Unknown archived values remain unknown. Marker layers, labels, render resolution and movement speed are configurable. The modern viewer keeps overview, street and top-down navigation, held-key and touch controls, entry/exit transitions and lazy-loaded Three.js r160. Geometry is generated in `site-scape.js`, viewer lifecycle in `site-view.js`, and scoped controls in `site-view.css`. No external imagery, location data or additional runtime dependency is used.

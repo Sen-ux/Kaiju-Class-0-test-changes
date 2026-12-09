@@ -1,148 +1,188 @@
 'use strict';
 (()=>{
-const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
-const hashId=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
-const esc=v=>String(v??'Unknown').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-let T,dlg,records,run=null,opener=null;
-
-function shell(){
-  if(dlg)return;
-  dlg=document.createElement('dialog');dlg.id='nk-site';dlg.setAttribute('aria-label','Simulated site view');
-  dlg.innerHTML='<div class="nk-site-bar"><div class="nk-site-top"><strong id="nk-site-title">SITE VIEW</strong><div class="nk-site-views" role="group" aria-label="Camera view"><button type="button" data-v="over" aria-pressed="true">Overview</button><button type="button" data-v="street" aria-pressed="false">Street</button><button type="button" data-v="top" aria-pressed="false">Top</button></div><button type="button" class="nk-site-exit-btn" data-v="close" aria-label="Exit site view and return to the map">✕ Exit to map</button></div><small>SIMULATED RECONSTRUCTION · GENERATED GEOMETRY · NOT A REAL PLACE</small></div><canvas id="nk-site-canvas" tabindex="0" aria-label="3D site model. Controls are listed on screen."></canvas><div id="nk-site-hud"><div id="nk-site-info" aria-live="polite"></div><div id="nk-site-help"></div></div><div id="nk-site-pad" hidden><button type="button" data-hold="f" aria-label="Move forward">▲</button><button type="button" data-hold="l" aria-label="Move left">◀</button><button type="button" data-hold="b" aria-label="Move backward">▼</button><button type="button" data-hold="r" aria-label="Move right">▶</button></div><div class="nk-site-exit" role="status" hidden><span>Keep zooming out to return to the map</span><i><em></em></i></div>';
-  document.body.append(dlg);
-  const padOn=e=>{const k=e.target.closest('[data-hold]')?.dataset.hold;if(k&&run){run.pad.add(k);e.target.setPointerCapture?.(e.pointerId);e.preventDefault();}};
-  const padOff=e=>{const k=e.target.closest?.('[data-hold]')?.dataset.hold;if(k&&run)run.pad.delete(k);};
-  dlg.addEventListener('pointerdown',padOn);for(const t of ['pointerup','pointercancel','lostpointercapture'])dlg.addEventListener(t,padOff);
-  dlg.addEventListener('click',e=>{const v=e.target.closest('[data-v]')?.dataset.v;if(v==='close')dlg.close();else if(v&&run)run.view(v);});
-  dlg.addEventListener('close',()=>{stop();dlg.getAnimations().forEach(a=>a.cancel());$('nk-map')?.getAnimations().forEach(a=>a.cancel());document.documentElement.style.overflow='';(opener&&opener.isConnected?opener:document.getElementById('nk-map'))?.focus?.({preventScroll:true});});
-}
-
-function build(r){
-  const R=rng(hashId(r.id)),f=r.fortitude,lg=r.direct_destruction_jpy_2038?Math.log10(r.direct_destruction_jpy_2038):null;
-  const sev=clamp(f!=null&&lg!=null?(f/10+(lg-4)/8)/2:f!=null?f/10:lg!=null?(lg-4)/8:.3,.08,.95);
-  const sea=r.domain==='offshore'?'all':r.domain==='coastal'?'east':null,N=sea==='all'?3:7,P=9,half=N*P/2;
-  const scene=new T.Scene();scene.background=new T.Color(0x050b12);scene.fog=new T.Fog(0x050b12,70,200);
-  scene.add(new T.AmbientLight(0x8aa4bd,1.2));const sun=new T.DirectionalLight(0xffffff,1.3);sun.position.set(30,50,20);scene.add(sun);
-  const mk=c=>new T.MeshLambertMaterial({color:c}),ln=c=>new T.LineBasicMaterial({color:c});
-  const M={ok:[mk(0x10283b),ln(0xffc400)],hit:[mk(0x2b1713),ln(0xff6a3d)],ruin:[mk(0x1c0f0c),ln(0xff3d2e)]};
-  const box=new T.BoxGeometry(1,1,1),edges=new T.EdgesGeometry(box);
-  const add=(k,x,y,z,w,h,d,ry=0,rz=0)=>{const m=new T.Mesh(box,M[k][0]);m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(0,ry,rz);m.add(new T.LineSegments(edges,M[k][1]));scene.add(m);};
-  const flat=(w,d,c,x,y,z)=>{const g=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({color:c}));g.rotation.x=-Math.PI/2;g.position.set(x,y,z);scene.add(g);};
-  flat(280,280,sea==='all'?0x0a3552:0x08131d,0,0,0);
-  const grid=new T.GridHelper(280,56,0x16324a,0x0f2233);grid.position.y=.02;scene.add(grid);
-  if(sea==='east'){const x0=half-2*P;flat(140-x0,280,0x0a3552,(x0+140)/2,.03,0);}
-  if(sea==='all')add('ok',0,-.3,0,N*P+2,.6,N*P+2);
-  // kaiju track: a straight swath whose width and length scale with recorded severity
-  const th=R()*Math.PI,c=[(R()-.5)*half*.6,(R()-.5)*half*.6],dx=Math.cos(th),dz=Math.sin(th),L=half*(.35+sev),W=2.5+sev*8;
-  const a=[c[0]-dx*L,c[1]-dz*L],b=[c[0]+dx*L,c[1]+dz*L],sx=b[0]-a[0],sz=b[1]-a[1],len2=sx*sx+sz*sz;
-  const near=(x,z)=>{const t=clamp(((x-a[0])*sx+(z-a[1])*sz)/len2,0,1);return [a[0]+sx*t,a[1]+sz*t];};
-  const dist=(x,z)=>{const p=near(x,z);return Math.hypot(x-p[0],z-p[1]);};
-  const lw=2.2,counts={ok:0,hit:0,ruin:0};
-  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-    if(sea==='east'&&i>=N-2)continue;
-    const cx=-half+P*(i+.5),cz=-half+P*(j+.5);
-    for(const [ox,oz] of [[-1.6,-1.6],[1.6,-1.6],[-1.6,1.6],[1.6,1.6]]){
-      const x=cx+ox,z=cz+oz,w=lw+R()*.6,d=lw+R()*.6,dd=Math.hypot(cx,cz)/half;
-      const h=sea==='all'?1+R()*2.5:1.5+R()*R()*16*(1-dd*.7)+(R()<.12?8:0),k=dist(x,z);
-      if(k<W/2){const h2=h*(.08+R()*.1);add('ruin',x,h2/2,z,w*(.9+R()*.3),h2,d,R()*3,(R()-.5)*.2);
-        for(let q=0;q<2;q++)add('ruin',x+(R()-.5)*4,.25,z+(R()-.5)*4,.4+R()*.8,.4+R()*.5,.4+R()*.8,R()*3);counts.ruin++;}
-      else if(k<W/2+3+5*sev&&R()<.45+.5*sev){const h2=h*(.5+R()*.2);add('hit',x,h2/2,z,w,h2,d,0,(R()-.5)*.08);counts.hit++;}
-      else{add('ok',x,h/2,z,w,h,d);counts.ok++;}
-    }
-  }
-  if(sea==='all')for(let q=0;q<3;q++){const s=R()<.5?-1:1;add('ok',s*(half+14+R()*20),.6,(R()-.5)*60,8,1.2,2.5,R()*3);}
-  const e=near(0,0),m=new T.Mesh(new T.CylinderGeometry(.35,.35,40,12),new T.MeshBasicMaterial({color:0xffc400,transparent:true,opacity:.35}));
-  m.position.set(e[0],20,e[1]);scene.add(m);
-  const ring=new T.Mesh(new T.RingGeometry(3,3.4,48),new T.MeshBasicMaterial({color:0xffc400,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(e[0],.06,e[1]);scene.add(ring);
-  return {scene,sev,epi:e,half,counts,maxD:sea==='all'?62:half*2.6};
-}
-
-const RM=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
-const HELP={over:'Drag: rotate · Scroll or pinch: zoom · W A S D: pan · Arrow keys: orbit',top:'Drag: rotate · Scroll or pinch: zoom · W A S D: pan · Arrow keys: tilt',street:'W A S D or arrow keys: move · Drag: look · Q / E: turn · R / F: up / down · Shift: run'};
+const $=id=>document.getElementById(id),clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),esc=v=>String(v??'Not recorded').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const n=v=>v==null?'Not recorded':Number(v).toLocaleString('en-GB'),RM=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+const icon=(paths)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
+const I={
+ back:icon('<path d="m12 19-7-7 7-7M5 12h14"/>'),over:icon('<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 9v9M3 8l9 5 9-5"/>'),
+ street:icon('<path d="M3 20 8 4h8l5 16M12 4v4m0 4v3m0 4v1"/>'),top:icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M4 9h16M15 9v11"/>'),
+ gear:icon('<path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="8" r="2" fill="currentColor"/><circle cx="12" cy="16" r="2" fill="currentColor"/><circle cx="19" cy="10" r="2" fill="currentColor"/>'),
+ reset:icon('<path d="M3 12a9 9 0 1 1 2.7 6.4M3 6v6h6"/>'),minus:icon('<path d="M5 12h14"/>'),plus:icon('<path d="M5 12h14M12 5v14"/>'),close:icon('<path d="m6 6 12 12M18 6 6 18"/>'),
+ person:icon('<circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>'),pin:icon('<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>')
+};
 const KEYS={KeyW:'f',KeyS:'b',KeyA:'l',KeyD:'r',ArrowUp:'au',ArrowDown:'ad',ArrowLeft:'al',ArrowRight:'ar',KeyQ:'tl',KeyE:'tr',KeyR:'u',KeyF:'dn',ShiftLeft:'run',ShiftRight:'run'};
-
-async function open(id,from,opt={}){
-  shell();if(dlg.open)return;opener=from;
-  const mapEl=$('nk-map'),fx=opt.dive&&mapEl&&!RM(),undo=()=>mapEl?.getAnimations().forEach(a=>a.cancel());
-  const fail=m=>{if(!dlg.open)dlg.showModal();document.documentElement.style.overflow='hidden';$('nk-site-info').textContent=m;undo();};
-  if(!fx){dlg.showModal();document.documentElement.style.overflow='hidden';$('nk-site-info').textContent='Loading site model…';}
-  try{T=T||await import('./vendor/three.module.min.js');records=records||(await(await fetch('data/incidents.json?v=20261208-nkir4')).json()).records;}
-  catch{fail('Site view could not load its 3D library.');return;}
-  const r=records.find(x=>x.id===id);if(!r){fail('Record not found.');return;}
-  // A fresh canvas every time: a canvas whose WebGL context was released cannot be reused.
-  const old=$('nk-site-canvas'),cv=old.cloneNode(false);old.replaceWith(cv);stop();
-  let renderer;for(const aa of [true,false]){try{renderer=new T.WebGLRenderer({canvas:cv,antialias:aa});break;}catch{}}
-  if(!renderer){fail('Site view needs WebGL, which this browser or device has not enabled. Closing other tabs or restarting the browser may help.');return;}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  const S=build(r),cam=new T.PerspectiveCamera(55,1,.1,400),half=S.half,maxD=S.maxD;
-  const o={th:.7,ph:1,dist:maxD*.78,tx:0,tz:0},w={x:0,y:1.7,z:0,yaw:0,pitch:.05};let mode='orbit',spin=!RM();
-  const ui=v=>{dlg.querySelectorAll('.nk-site-views [data-v]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));$('nk-site-help').textContent=HELP[v]+' · Esc: exit';$('nk-site-pad').hidden=v!=='street';};
-  const view=v=>{spin=false;
-    if(v==='over'){mode='orbit';Object.assign(o,{th:.7,ph:1,dist:maxD*.78,tx:0,tz:0});}
-    else if(v==='top'){mode='orbit';Object.assign(o,{th:0,ph:.06,dist:maxD*.9,tx:0,tz:0});}
-    else{mode='walk';const sx=Math.round((S.epi[0]+half)/9)*9-half;Object.assign(w,{x:sx,y:1.7,z:clamp(S.epi[1]+22,-half-8,half+8),pitch:.05});w.yaw=Math.atan2(S.epi[0]-w.x,S.epi[1]-w.z);}
-    ui(v);};
-  let dv=null,out=0,outT=0;const exitMeter=dlg.querySelector('.nk-site-exit');
-  const pose=(p,up,t)=>{const c=new T.PerspectiveCamera();c.up.set(...up);c.position.set(...p);c.lookAt(...t);c.updateMatrixWorld();return{p:c.position.clone(),q:c.quaternion.clone()};};
-  const topPose=()=>pose([S.epi[0],maxD*1.1,S.epi[1]],[0,0,-1],[S.epi[0],0,S.epi[1]]);
-  const fly=(a,b,dur,done)=>{dv={a,b,t0:performance.now(),dur,done};};
-  const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-  const leave=()=>{if(dv&&dv.exit)return;if(RM()){dlg.close();return;}
-    mapEl.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';
-    mapEl.animate([{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'},{transform:'scale(1)',opacity:1,filter:'none'}],{duration:600,easing:'ease-out'});
-    dlg.animate([{opacity:1},{opacity:0}],{duration:650,fill:'forwards'});
-    fly({p:cam.position.clone(),q:cam.quaternion.clone()},topPose(),900,()=>dlg.close());dv.exit=true;};
-  const push=(f,edge)=>{if(!edge||f<=1)return;out+=Math.log(f);exitMeter.hidden=false;exitMeter.querySelector('em').style.width=Math.min(100,out/1.1*100)+'%';clearTimeout(outT);outT=setTimeout(()=>{out=0;exitMeter.hidden=true;},900);if(out>=1.1){out=0;exitMeter.hidden=true;leave();}};
-  const move=s=>{w.x=clamp(w.x+Math.sin(w.yaw)*s,-half-12,half+12);w.z=clamp(w.z+Math.cos(w.yaw)*s,-half-12,half+12);};
-  const look=(dx,dy)=>{if(dv)return;spin=false;if(mode==='orbit'){o.th-=dx*.006;o.ph=clamp(o.ph-dy*.006,.05,1.5);}else{w.yaw-=dx*.005;w.pitch=clamp(w.pitch-dy*.004,-1,1);}};
-  const zoom=f=>{if(dv)return;spin=false;if(mode==='orbit'){o.dist=clamp(o.dist*f,12,maxD);push(f,o.dist>=maxD-.01);}else{move((1-f)*30);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=30);}};
-  // free camera: held keys (and on-screen pad) act every frame, only while this dialog is open
-  run={off:[],view,raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set()};
-  const hold=k=>run.held.has(k)||run.pad.has(k),H=(k,a)=>hold(k)||(mode==='walk'&&hold(a));
-  const step=dt=>{if(!run.held.size&&!run.pad.size)return;spin=false;
-    const f=(H('f','au')?1:0)-(H('b','ad')?1:0),s=(H('r','ar')?1:0)-(H('l','al')?1:0),sp=(hold('run')?2.4:1)*dt;
-    if(mode==='walk'){w.yaw+=((hold('tl')?1:0)-(hold('tr')?1:0))*1.6*dt;
-      w.x=clamp(w.x+(Math.sin(w.yaw)*f-Math.cos(w.yaw)*s)*12*sp,-half-12,half+12);w.z=clamp(w.z+(Math.cos(w.yaw)*f+Math.sin(w.yaw)*s)*12*sp,-half-12,half+12);
-      w.y=clamp(w.y+((hold('u')?1:0)-(hold('dn')?1:0))*10*sp,1.2,70);}
-    else{o.th-=((hold('ar')?1:0)-(hold('al')?1:0))*1.2*dt;o.ph=clamp(o.ph-((hold('au')?1:0)-(hold('ad')?1:0))*.8*dt,.05,1.5);
-      o.tx=clamp(o.tx+(-Math.sin(o.th)*f+Math.cos(o.th)*s)*18*sp,-half,half);o.tz=clamp(o.tz+(-Math.cos(o.th)*f-Math.sin(o.th)*s)*18*sp,-half,half);}};
-  const kd=e=>{if(!dlg.open||e.ctrlKey||e.metaKey||e.altKey)return;if(dv)dv.skip=true;
-    if(e.key==='+'||e.key==='='){zoom(.85);e.preventDefault();}else if(e.key==='-'){zoom(1.18);e.preventDefault();}
-    else if(KEYS[e.code]){run.held.add(KEYS[e.code]);e.preventDefault();}};
-  const ku=e=>{if(KEYS[e.code])run.held.delete(KEYS[e.code]);};
-  const clear=()=>{run.held.clear();run.pad.clear();};
-  document.addEventListener('keydown',kd);document.addEventListener('keyup',ku);window.addEventListener('blur',clear);
-  run.off.push(()=>{document.removeEventListener('keydown',kd);document.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);});
-  const pts=new Map();let gap=0;
-  const on=(t,fn,opt)=>{cv.addEventListener(t,fn,opt);run.off.push(()=>cv.removeEventListener(t,fn,opt));};
-  for(const t of ['pointerdown','wheel'])on(t,()=>{if(dv)dv.skip=true;},{passive:true});
-  on('pointerdown',e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);gap=0;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
-  on('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pts.size===2){const [m,n]=[...pts.values()],g=Math.hypot(m[0]-n[0],m[1]-n[1]);if(gap)zoom(gap/g);gap=g;}else look(dx,dy);});
-  for(const t of ['pointerup','pointercancel'])on(t,e=>{pts.delete(e.pointerId);gap=0;cv.style.cursor='grab';});
-  on('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-120,120)*.0012));},{passive:false});
-  const ro=new ResizeObserver(()=>{const W=cv.clientWidth,H2=cv.clientHeight;if(!W||!H2)return;renderer.setSize(W,H2,false);cam.aspect=W/H2;cam.updateProjectionMatrix();});ro.observe(cv);run.off.push(()=>ro.disconnect());
-  $('nk-site-title').textContent=r.id+' · SITE VIEW';
-  const c=S.counts,n=v=>v==null?'Unknown':Number(v).toLocaleString('en-GB');
-  $('nk-site-info').innerHTML='<b>'+esc(r.location)+'</b><br>Fortitude '+esc(r.fortitude==null?'?':r.fortitude)+' · Displaced '+n(r.displaced)+' · Civilian deaths '+n(r.civilian_fatalities)+'<br><span style="color:#ffc400">▮</span> intact '+c.ok+' <span style="color:#ff6a3d">▮</span> damaged '+c.hit+' <span style="color:#ff3d2e">▮</span> destroyed '+c.ruin+'<br><small>Buildings are generated from this record\'s id. Damage scales with its recorded fortitude and destruction; it is not a survey.</small>';
-  ui('over');
-  let last=performance.now();
-  const frame=(now=performance.now())=>{if(!run)return;const dt=Math.min(.05,(now-last)/1000);last=now;
-    if(!dv)step(dt);if(spin)o.th+=.0025;
-    if(dv){const t=Math.min(1,(performance.now()-dv.t0)/dv.dur),e=ease(dv.skip?1:t);cam.position.lerpVectors(dv.a.p,dv.b.p,e);cam.quaternion.slerpQuaternions(dv.a.q,dv.b.q,e);if(t>=1||dv.skip){const d=dv,fn=d.done;dv=d.exit?d:null;d.done=null;fn?.();}}
-    else if(mode==='orbit'){cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),2+o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,2,o.tz);}
-    else{cam.position.set(w.x,w.y,w.z);cam.lookAt(w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch));}
-    renderer.render(S.scene,cam);run.raf=requestAnimationFrame(frame);};
-  if(fx){mapEl.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';
-    mapEl.animate([{transform:'scale(1)',opacity:1,filter:'none'},{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'}],{duration:900,easing:'ease-in',fill:'forwards'});
-    await new Promise(r=>setTimeout(r,520));dlg.showModal();document.documentElement.style.overflow='hidden';dlg.animate([{opacity:0},{opacity:1}],{duration:650,fill:'backwards'});}
-  if(opt.dive&&!RM()){view('street');const st=pose([w.x,w.y,w.z],[0,1,0],[w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch)]),tp=topPose();cam.position.copy(tp.p);cam.quaternion.copy(tp.q);fly(tp,st,2800);}
-  last=performance.now();frame();cv.focus({preventScroll:true});
+const HELP={over:'Drag to orbit · scroll / pinch to zoom · WASD to pan',top:'Drag to rotate · scroll / pinch to zoom · WASD to pan',street:'WASD / arrows move · drag to look · Q/E turn · R/F altitude · Shift fast'};
+const DEFAULT={damage:true,personnel:true,fall:true,labels:true,quality:'auto',speed:1};
+let settings={...DEFAULT};try{const s=JSON.parse(localStorage.getItem('kdc.site-view.v3')||'{}');for(const k of ['damage','personnel','fall','labels'])if(typeof s[k]==='boolean')settings[k]=s[k];if(['auto','balanced','high'].includes(s.quality))settings.quality=s.quality;if(Number.isFinite(s.speed))settings.speed=clamp(s.speed,.5,2);}catch{}
+let dlg,run=null,opener=null,busy=false,serial=0,library,records,previousOverflow='',lastDive=false;
+const button=(value,label,graphic,cls='')=>'<button type="button" class="'+cls+'" data-v="'+value+'" title="'+label+'" aria-label="'+label+'">'+graphic+'<span>'+label+'</span></button>';
+function shell(){
+ if(dlg)return;dlg=document.createElement('dialog');dlg.id='nk-site';dlg.className='site-v3';dlg.setAttribute('aria-label','Incident reconstruction');
+ dlg.innerHTML='<canvas id="nk-site-canvas" tabindex="0" aria-label="Interactive incident reconstruction. Camera controls available on screen."></canvas><div class="sv-vignette"></div><div id="sv-markers" aria-label="Reconstruction markers"></div>'+
+ '<header class="sv-top"><div class="sv-identity sv-glass"><span class="sv-kicker"><i></i> NKIR / SITE RECONSTRUCTION</span><strong id="nk-site-title">Incident site</strong><small id="sv-site-meta">Illustrative geometry · not surveyed</small></div>'+
+ '<nav class="sv-views sv-glass" aria-label="Camera mode">'+button('over','Overview',I.over)+button('street','Street',I.street)+button('top','Top-down',I.top)+'</nav>'+
+ '<div class="sv-top-actions">'+button('settings','Settings',I.gear,'sv-icon sv-glass')+button('close','Map',I.back,'sv-return sv-glass')+'</div></header>'+
+ '<section id="sv-settings" class="sv-settings sv-glass" hidden aria-label="Viewer settings"><div class="sv-panel-title"><strong>View settings</strong>'+button('settings','Close settings',I.close,'sv-icon')+'</div><span class="sv-kicker">ANALYSIS LAYERS</span>'+
+ [['damage','Damage zone'],['personnel','Response personnel'],['fall','Neutralisation / recovery point'],['labels','Screen-space labels']].map(([key,label])=>'<label class="sv-switch"><span>'+label+'</span><input type="checkbox" data-setting="'+key+'"><i></i></label>').join('')+
+ '<span class="sv-kicker">CAMERA & RENDERING</span><label class="sv-option">Render resolution<select data-setting="quality"><option value="auto">Auto</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><label class="sv-option">Movement speed <output id="sv-speed"></output><input type="range" min=".5" max="2" step=".25" data-setting="speed"></label><button type="button" class="sv-text-btn" data-v="defaults">Restore defaults</button></section>'+
+ '<section class="sv-hud sv-glass" aria-label="Incident information"><div class="sv-panel-title"><span class="sv-kicker">INCIDENT OVERVIEW</span><button type="button" class="sv-minimize" data-v="info" aria-expanded="true" aria-label="Collapse incident information">−</button></div><div id="sv-info-body"><div id="nk-site-info" aria-live="polite"></div><div id="sv-selection" hidden></div><div class="sv-source-note">Illustrative reconstruction. Marker positions and detachment sizes are modelled, not archived. The neutralisation marker is not an exact historical coordinate.</div></div></section>'+
+ '<div class="sv-nav sv-glass">'+button('minus','Zoom out',I.minus,'sv-icon')+button('reset','Reset camera',I.reset,'sv-icon')+button('plus','Zoom in',I.plus,'sv-icon')+'</div>'+
+ '<div id="nk-site-pad" class="sv-pad sv-glass" hidden aria-label="Touch movement controls"><button type="button" data-hold="f" aria-label="Move forward">↑</button><button type="button" data-hold="l" aria-label="Move left">←</button><button type="button" data-hold="b" aria-label="Move backward">↓</button><button type="button" data-hold="r" aria-label="Move right">→</button></div>'+
+ '<div class="sv-help"><span id="sv-compass">N</span><small id="nk-site-help">Loading view…</small></div><div class="nk-site-exit sv-exit-meter sv-glass" role="status" hidden><span>Continue zooming out to return to the map</span><i><em></em></i></div>';
+ document.body.append(dlg);
+ const selectSettings=()=>{dlg.querySelectorAll('[data-setting]').forEach(el=>{const key=el.dataset.setting;if(el.type==='checkbox')el.checked=settings[key];else el.value=settings[key]});$('sv-speed').textContent=Number(settings.speed).toFixed(2)+'×';};
+ const save=()=>{try{localStorage.setItem('kdc.site-view.v3',JSON.stringify(settings));}catch{}};
+ dlg.addEventListener('input',e=>{const el=e.target,key=el.dataset.setting;if(!key||!(key in DEFAULT))return;settings[key]=el.type==='checkbox'?el.checked:key==='speed'?Number(el.value):el.value;selectSettings();save();run?.applySettings();});
+ dlg.addEventListener('click',e=>{
+  const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;
+  if(v==='close'){if(run)run.leave();else dlg.close();return;}
+  if(v==='settings'){const panel=$('sv-settings');panel.hidden=!panel.hidden;dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded',String(!panel.hidden));return;}
+  if(v==='info'){const panel=$('sv-info-body');panel.hidden=!panel.hidden;b.textContent=panel.hidden?'+':'−';b.setAttribute('aria-expanded',String(!panel.hidden));b.setAttribute('aria-label',panel.hidden?'Expand incident information':'Collapse incident information');return;}
+  if(v==='defaults'){settings={...DEFAULT};selectSettings();save();run?.applySettings();return;}
+  if(!run)return;
+  if(v==='minus')run.zoom(1.18);else if(v==='plus')run.zoom(.85);else if(v==='reset')run.view(run.mode());else if(v==='over'||v==='top'||v==='street')run.view(v);
+ });
+ const padOn=e=>{const b=e.target.closest('[data-hold]'),k=b?.dataset.hold;if(k&&run){run.pad.add(k);b.setPointerCapture?.(e.pointerId);e.preventDefault();}};
+ const padOff=e=>{const k=e.target.closest?.('[data-hold]')?.dataset.hold;if(k&&run)run.pad.delete(k);};
+ dlg.addEventListener('pointerdown',padOn);for(const t of ['pointerup','pointercancel','lostpointercapture'])dlg.addEventListener(t,padOff);
+ dlg.addEventListener('cancel',e=>{if(!$('sv-settings').hidden){e.preventDefault();$('sv-settings').hidden=true;dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');}});
+ dlg.addEventListener('close',()=>{
+  serial++;busy=false;stop();$('sv-markers').replaceChildren();$('sv-settings').hidden=true;
+  dlg.getAnimations().forEach(a=>a.cancel());const map=$('nk-map');map?.getAnimations().forEach(a=>a.cancel());document.documentElement.style.overflow=previousOverflow;
+  if(lastDive&&!RM()&&map?.animate){const a=map.animate([{transform:'scale(1.45)',opacity:.3},{transform:'scale(1)',opacity:1}],{duration:480,easing:'cubic-bezier(.2,.75,.3,1)'});a.onfinish=()=>{map.style.transformOrigin='';};}else if(map)map.style.transformOrigin='';
+  (opener?.isConnected?opener:map)?.focus?.({preventScroll:true});
+ });
+ selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function stop(){if(!run)return;cancelAnimationFrame(run.raf);run.off.forEach(f=>f());run.scene.traverse(o=>o.geometry?.dispose());run.renderer.dispose();run.renderer.forceContextLoss();run=null;}
-let busy=false;
-window.nkSitePreload=()=>{if(!T)import('./vendor/three.module.min.js').then(m=>T=m).catch(()=>{});};
-window.nkSiteDive=(id,from,origin)=>{if(busy||dlg?.open)return;busy=true;open(id,from,{dive:true,origin}).finally(()=>busy=false);};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-site]');if(!b)return;e.preventDefault();e.stopPropagation();open(b.dataset.site,b);},true);
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=1')]).catch(e=>{library=null;throw e;}));}
+function stop(){
+ if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
+ v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
+ geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());v.renderer.dispose();v.renderer.forceContextLoss();
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function open(id,from,opt={}){
+ shell();if(busy||dlg.open)return;busy=true;const token=++serial;opener=from;lastDive=Boolean(opt.dive);previousOverflow=document.documentElement.style.overflow;
+ const map=$('nk-map'),fx=lastDive&&!RM()&&map?.animate;
+ try{
+  $('nk-site-title').textContent='Incident '+id;$('sv-site-meta').textContent='Loading reconstruction';$('nk-site-info').textContent='Preparing site geometry…';$('sv-selection').hidden=true;$('sv-info-body').hidden=false;dlg.querySelector('[data-v=info]').textContent='−';dlg.querySelector('[data-v=info]').setAttribute('aria-expanded','true');$('nk-site-pad').hidden=true;$('nk-site-help').textContent='Loading view…';$('sv-markers').replaceChildren();dlg.querySelector('.sv-exit-meter').hidden=true;
+  if(fx){map.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';map.animate([{transform:'scale(1)',opacity:1},{transform:'scale(2)',opacity:.12}],{duration:500,easing:'ease-in',fill:'forwards'});await sleep(300);}
+  if(token!==serial)return;dlg.showModal();document.documentElement.style.overflow='hidden';if(fx)dlg.animate([{opacity:0},{opacity:1}],{duration:350,fill:'backwards'});
+  const [T,M]=await load();if(!records){const response=await fetch('data/incidents.json?v=20261208-nkir4');if(!response.ok)throw Error('Incident records unavailable');records=(await response.json()).records;}
+  if(token!==serial||!dlg.open)return;
+  const r=records.find(x=>x.id===id);if(!r)throw Error('Incident record not found');
+  const old=$('nk-site-canvas'),cv=old.cloneNode(false);old.replaceWith(cv);stop();
+  const S=M.buildSite(T,r);let renderer;
+  for(const antialias of [true,false]){try{renderer=new T.WebGLRenderer({canvas:cv,antialias,alpha:false,powerPreference:'high-performance'});break;}catch{}}
+  if(!renderer){const g=new Set(),m=new Set();S.scene.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)m.add(o.material);});g.forEach(x=>x.dispose());m.forEach(x=>x.dispose());throw Error('This device could not initialise WebGL. Try closing other graphics-heavy tabs or enabling hardware acceleration.');}
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+  const cam=new T.PerspectiveCamera(54,1,.15,S.half*12),half=S.half,maxD=S.maxD;
+  const o={theta:.72,phi:.94,dist:maxD*.78,tx:0,tz:0},w={x:0,y:2.1,z:0,yaw:0,pitch:0};
+  let mode='over',fly=null,leaving=false,out=0,outTimer=0,selected=null;
+  const tempCamera=new T.PerspectiveCamera();
+  const pose=(p,up,t)=>{const c=tempCamera;c.up.set(...up);c.position.set(...p);c.lookAt(...t);c.updateMatrixWorld();return{p:c.position.clone(),q:c.quaternion.clone()};};
+  const topPose=()=>pose([S.epi[0],maxD*1.05,S.epi[1]],[0,0,-1],[S.epi[0],0,S.epi[1]]);
+  const streetPose=()=>pose([w.x,w.y,w.z],[0,1,0],[w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch)]);
+  const orbitPose=()=>pose([o.tx+o.dist*Math.sin(o.phi)*Math.sin(o.theta),2+o.dist*Math.cos(o.phi),o.tz+o.dist*Math.sin(o.phi)*Math.cos(o.theta)],[0,1,0],[o.tx,2,o.tz]);
+  const currentPose=()=>mode==='street'?streetPose():orbitPose();
+  const applyCurrent=()=>{cam.up.set(0,1,0);if(mode==='street'){cam.position.set(w.x,w.y,w.z);cam.lookAt(w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch));}else{cam.position.set(o.tx+o.dist*Math.sin(o.phi)*Math.sin(o.theta),2+o.dist*Math.cos(o.phi),o.tz+o.dist*Math.sin(o.phi)*Math.cos(o.theta));cam.lookAt(o.tx,2,o.tz);}cam.updateMatrixWorld();};
+  const applyPose=p=>{cam.position.copy(p.p);cam.quaternion.copy(p.q);cam.updateMatrixWorld();};
+  const go=(p,duration=420,fromPose={p:cam.position.clone(),q:cam.quaternion.clone()})=>{if(RM()){applyPose(p);fly=null;}else fly={a:fromPose,b:p,start:performance.now(),duration};};
+  const refreshUI=()=>{dlg.querySelectorAll('.sv-views [data-v]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mode)));$('nk-site-help').textContent=HELP[mode]+' · Esc: exit';$('nk-site-pad').hidden=mode!=='street';};
+  function view(v,animate=true){
+   if(leaving)return;mode=v;fly=null;session.held.clear();session.pad.clear();
+   if(v==='street'){
+    const fx=S.epi[0],fz=S.epi[1];let x=Math.round(fx/36)*36,z=clamp(fz+30,-half+12,half-12);
+    if(S.sea){x=fx-24;z=fz+34;}else if(S.kind==='coastal'&&fx>S.coast){x=S.coast-8;z=fz+28;}
+    else if(S.kind==='agricultural'||S.kind==='woodland'){x=0;z=clamp(fz+28,-half+12,half-12);}
+    Object.assign(w,{x,y:S.sea?7:2.1,z,yaw:Math.atan2(fx-x,fz-z),pitch:S.sea?-.12:0});
+   }else Object.assign(o,{theta:v==='top'?0:.72,phi:v==='top'?.035:.94,dist:v==='top'?maxD*.88:maxD*.78,tx:0,tz:0});
+   refreshUI();if(animate)go(currentPose());else applyPose(currentPose());
+  }
+  function resize(){const width=cv.clientWidth,height=cv.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);cam.aspect=width/height;cam.updateProjectionMatrix();}
+  let activeQuality='';
+  function applySettings(){
+   S.damageLayer.visible=settings.damage;for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:settings.personnel;
+   if(activeQuality!==settings.quality){activeQuality=settings.quality;renderer.setPixelRatio(settings.quality==='balanced'?1:Math.min(window.devicePixelRatio||1,settings.quality==='high'?2:1.5));resize();}
+   if(selected&&!selected.object.visible){selected=null;$('sv-selection').hidden=true;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
+  }
+  const session={off:[],raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set(),view,mode:()=>mode,zoom,leave,applySettings};run=session;
+  const labels=$('sv-markers'),labelButtons=[];
+  function selectMarker(p){
+   if(leaving)return;selected=p;$('sv-selection').hidden=false;
+   $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(p.kind==='fall'?'ILLUSTRATIVE SITE MARKER':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):n(p.count)+' modelled personnel · representative detachment only')+'</span>';
+   labelButtons.forEach(({p:q,b})=>b.setAttribute('aria-pressed',String(q===p)));
+   if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,35,maxD*.43);go(currentPose());}
+  }
+  for(const p of S.markers){
+   const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='fall'?'sv-marker-fall':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(p.kind==='personnel'?', '+p.count+' illustrative personnel':', illustrative location'));
+   b.innerHTML=(p.kind==='fall'?I.pin:I.person)+'<span><strong>'+esc(p.kind==='fall'?(S.historical?'Recovery point':'Kaiju fall area'):p.name)+'</strong><small>'+(p.kind==='fall'?'Illustrative position':n(p.count)+' modelled personnel')+'</small></span>';
+   b.addEventListener('click',()=>selectMarker(p));labels.append(b);labelButtons.push({p,b});
+  }
+  const projected=new T.Vector3(),heading=new T.Vector3(),occupied=[];
+  function projectLabels(){
+   occupied.length=0;const width=cv.clientWidth,height=cv.clientHeight;
+   for(const {p,b} of labelButtons){
+    projected.copy(p.anchor).project(cam);const x=(projected.x*.5+.5)*width,y=(.5-projected.y*.5)*height;
+    const valid=settings.labels&&p.object.visible&&projected.z>=-1&&projected.z<=1&&x>=24&&x<=width-24&&y>=30&&y<=height-24;
+    const overlap=occupied.some(q=>Math.abs(q.x-x)<112&&Math.abs(q.y-y)<42);
+    b.hidden=!valid||(overlap&&p!==selected);if(!b.hidden){b.style.left=x+'px';b.style.top=y+'px';occupied.push({x,y});}
+   }
+   cam.getWorldDirection(heading);const angle=(Math.atan2(heading.x,-heading.z)*180/Math.PI+360)%360;$('sv-compass').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45)%8]+' '+Math.round(angle)%360+'°';
+  }
+  const c=S.counts,total=S.positions.reduce((a,p)=>a+p.count,0),environment=S.kind.replace(/^./,c=>c.toUpperCase());
+  $('nk-site-title').textContent=r.location;$('sv-site-meta').textContent=r.id+' · '+(r.date||r.year)+' · '+environment+' · '+(r.fortitude==null?'Fortitude unknown':'F '+r.fortitude.toFixed(1));
+  $('nk-site-info').innerHTML='<div class="sv-stats"><div><small>FORTITUDE</small><b>'+esc(r.fortitude==null?'—':r.fortitude.toFixed(1))+'</b></div><div><small>NEUTRALISED</small><b>'+esc(r.neutralised_count??'—')+'</b></div><div><small>RESPONSE UNITS</small><b>'+S.positions.length+'</b></div></div>'+
+   '<div class="sv-legend"><span><i class="sv-ok"></i>'+c.ok+' intact</span><span><i class="sv-hit"></i>'+c.hit+' damaged</span><span><i class="sv-ruin"></i>'+c.ruin+' collapsed</span></div><small class="sv-muted">Generated structures, not archived building totals.</small>'+
+   '<div class="sv-responders">'+(S.positions.length?'<b>'+n(total)+' modelled personnel</b><small>Representative detachments, not total deployed.</small>': '<b>Response headcount unavailable</b><small>No recorded division / response unit to reconstruct.</small>')+'</div>'+
+   '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
+  const hold=k=>session.held.has(k)||session.pad.has(k);
+  function move(dt){
+   const f=(hold('f')||mode==='street'&&hold('au')?1:0)-(hold('b')||mode==='street'&&hold('ad')?1:0),s=(hold('r')||mode==='street'&&hold('ar')?1:0)-(hold('l')||mode==='street'&&hold('al')?1:0),speed=(hold('run')?2.4:1)*settings.speed*dt;
+   if(mode==='street'){
+    w.yaw+=((hold('tl')?1:0)-(hold('tr')?1:0))*1.5*dt;
+    w.x=clamp(w.x+(Math.sin(w.yaw)*f-Math.cos(w.yaw)*s)*13*speed,-half-20,half+20);
+    w.z=clamp(w.z+(Math.cos(w.yaw)*f+Math.sin(w.yaw)*s)*13*speed,-half-20,half+20);
+    w.y=clamp(w.y+((hold('u')?1:0)-(hold('dn')?1:0))*13*speed,1.8,100);
+   }else{
+    o.theta-=((hold('ar')?1:0)-(hold('al')?1:0))*1.2*dt;o.phi=clamp(o.phi-((hold('au')?1:0)-(hold('ad')?1:0))*.8*dt,.035,1.52);
+    o.tx=clamp(o.tx+(-Math.sin(o.theta)*f+Math.cos(o.theta)*s)*28*speed,-half,half);
+    o.tz=clamp(o.tz+(-Math.cos(o.theta)*f-Math.sin(o.theta)*s)*28*speed,-half,half);
+   }
+  }
+  function leave(){
+   if(leaving)return;leaving=true;lastDive=true;session.held.clear();session.pad.clear();fly=null;
+   if(RM()||!dlg.animate){dlg.close();return;}
+   go(topPose(),540);const a=dlg.animate([{opacity:1},{opacity:0}],{duration:540,easing:'ease-in',fill:'forwards'});a.onfinish=()=>{if(dlg.open)dlg.close();};
+  }
+  const meter=dlg.querySelector('.sv-exit-meter');
+  function push(f,edge){if(!edge||f<=1){out=0;meter.hidden=true;clearTimeout(outTimer);return;}out+=Math.log(f);meter.hidden=false;meter.querySelector('em').style.width=Math.min(100,out/1.1*100)+'%';clearTimeout(outTimer);outTimer=setTimeout(()=>{out=0;meter.hidden=true;},1100);if(out>=1.1){meter.hidden=true;leave();}}
+  function zoom(f){if(leaving)return;fly=null;if(mode==='street'){w.x=clamp(w.x+(1-f)*30*Math.sin(w.yaw),-half-20,half+20);w.z=clamp(w.z+(1-f)*30*Math.cos(w.yaw),-half-20,half+20);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=half*.88);}else{o.dist=clamp(o.dist*f,16,maxD);push(f,o.dist>=maxD-.01);}}
+  function look(dx,dy){if(leaving)return;fly=null;if(mode==='street'){w.yaw-=dx*.0048;w.pitch=clamp(w.pitch-dy*.004,-1.25,1.25);}else{o.theta-=dx*.005;o.phi=clamp(o.phi-dy*.005,.035,1.52);}}
+  const on=(target,type,fn,options)=>{target.addEventListener(type,fn,options);session.off.push(()=>target.removeEventListener(type,fn,options));};
+  const points=new Map();let gap=0;
+  on(cv,'pointerdown',e=>{if(leaving)return;points.set(e.pointerId,[e.clientX,e.clientY]);gap=0;cv.setPointerCapture(e.pointerId);cv.classList.add('is-dragging');});
+  on(cv,'pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const[a,b]=[...points.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>1&&g>1)zoom(gap/g);gap=g;}else if(points.size===1)look(dx,dy);});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])on(cv,type,e=>{points.delete(e.pointerId);gap=0;if(!points.size)cv.classList.remove('is-dragging');});
+  on(cv,'wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-140,140)*.00125));},{passive:false});
+  on(document,'keydown',e=>{if(!dlg.open||leaving||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName||''))return;if(e.key==='+'||e.key==='='){zoom(.85);e.preventDefault();}else if(e.key==='-'){zoom(1.18);e.preventDefault();}else if(KEYS[e.code]){fly=null;session.held.add(KEYS[e.code]);e.preventDefault();}});
+  on(document,'keyup',e=>{if(KEYS[e.code])session.held.delete(KEYS[e.code]);});
+  const clear=()=>{session.held.clear();session.pad.clear();points.clear();};on(window,'blur',clear);on(document,'visibilitychange',()=>{if(document.hidden)clear();});
+  on(cv,'webglcontextlost',e=>{e.preventDefault();if(run===session&&!leaving){cancelAnimationFrame(session.raf);$('nk-site-info').textContent='Graphics context lost. Return to the map and reopen the reconstruction.';}});
+  const observer=new ResizeObserver(resize);observer.observe(cv);session.off.push(()=>{observer.disconnect();clearTimeout(outTimer);});
+  applySettings();view(opt.dive?'street':'over',false);resize();
+  if(opt.dive&&!RM()){const target=currentPose();applyPose(topPose());go(target,1700);}
+  let last=performance.now();
+  function frame(now){if(run!==session||!dlg.open)return;const dt=clamp((now-last)/1000,0,.05);last=now;
+   if(!fly&&!leaving){move(dt);applyCurrent();}
+   else if(fly){const t=clamp((now-fly.start)/fly.duration,0,1),e=t*t*(3-2*t);cam.position.lerpVectors(fly.a.p,fly.b.p,e);cam.quaternion.slerpQuaternions(fly.a.q,fly.b.q,e);cam.updateMatrixWorld();if(t===1)fly=null;}
+   renderer.render(S.scene,cam);projectLabels();if(run===session)session.raf=requestAnimationFrame(frame);
+  }
+  session.raf=requestAnimationFrame(frame);cv.focus({preventScroll:true});
+ }catch(err){if(token===serial&&dlg.open){console.error('Site reconstruction',err);stop();$('nk-site-info').textContent=err.message||'Unable to open site reconstruction.';$('nk-site-help').textContent='Return to map to try again.';}}
+ finally{if(token===serial)busy=false;}
+}
+window.nkSitePreload=()=>load().catch(()=>{});
+window.nkSiteDive=(id,from,origin)=>open(id,from,{dive:true,origin});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-site]');if(b){e.preventDefault();e.stopPropagation();open(b.dataset.site,b);}},true);
 })();
