@@ -99,3 +99,17 @@
 
 #nk-site.site-v3 .sv-views.sv-glass,#nk-site.site-v3 .sv-nav.sv-glass{border-radius:999px}
 #nk-site.site-v3 .sv-marker-fall small{color:#ffe6b4}
+
+/* Individual personnel and modelled response-asset inventory. */
+#nk-site.site-v3 .sv-unit-link{display:flex;align-items:center;justify-content:space-between;gap:7px;width:100%;padding:7px 9px;margin-top:5px;background:#101e2866;border:1px solid #8de1ef26;border-radius:9px;text-align:left;color:#d3edf2;font-size:11px}
+#nk-site.site-v3 .sv-unit-link:hover{background:#8de1ef24;border-color:#8de1ef80;color:#fff}
+#nk-site.site-v3 .sv-unit-link>span{overflow-wrap:anywhere}
+#nk-site.site-v3 .sv-unit-link b{font-size:12px;font-variant-numeric:tabular-nums;color:var(--sv-cyan);flex-shrink:0}
+#nk-site .sv-assets{display:grid;gap:4px;margin-top:11px;padding:10px 11px;border-radius:11px;background:#ffffff08;border:1px solid var(--sv-line)}
+#nk-site .sv-assets>small{font-size:8px;letter-spacing:.10em;color:var(--sv-muted);font-weight:650}
+#nk-site .sv-assets>span{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#d0dee4}
+#nk-site .sv-assets b{font-size:11px;font-variant-numeric:tabular-nums;color:#fff}
+#nk-site .sv-route-key{display:flex;align-items:center;gap:7px;margin-top:10px}
+#nk-site .sv-route-key i{display:block;width:22px;flex-shrink:0;height:0;border-top:2px dashed #ffbc69}
+#nk-site .sv-route-key small{font-size:10px;color:#f4d5a6}
+#nk-site .sv-hud{scrollbar-width:thin;scrollbar-color:#65747c transparent}

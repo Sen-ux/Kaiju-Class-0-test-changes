@@ -12,8 +12,8 @@ const I={
 };
 const KEYS={KeyW:'f',KeyS:'b',KeyA:'l',KeyD:'r',ArrowUp:'au',ArrowDown:'ad',ArrowLeft:'al',ArrowRight:'ar',KeyQ:'tl',KeyE:'tr',KeyR:'u',KeyF:'dn',ShiftLeft:'run',ShiftRight:'run'};
 const HELP={over:'Drag to orbit · scroll / pinch to zoom · WASD to pan',top:'Drag to rotate · scroll / pinch to zoom · WASD to pan',street:'WASD / arrows move · drag to look · Q/E turn · R/F altitude · Shift fast'};
-const DEFAULT={damage:true,personnel:true,fall:true,labels:true,quality:'auto',speed:1};
-let settings={...DEFAULT};try{const s=JSON.parse(localStorage.getItem('kdc.site-view.v3')||'{}');for(const k of ['damage','personnel','fall','labels'])if(typeof s[k]==='boolean')settings[k]=s[k];if(['auto','balanced','high'].includes(s.quality))settings.quality=s.quality;if(Number.isFinite(s.speed))settings.speed=clamp(s.speed,.5,2);}catch{}
+const DEFAULT={damage:true,route:true,personnel:true,vehicles:true,fall:true,labels:true,quality:'auto',speed:1};
+let settings={...DEFAULT};try{const s=JSON.parse(localStorage.getItem('kdc.site-view.v3')||'{}');for(const k of ['damage','route','personnel','vehicles','fall','labels'])if(typeof s[k]==='boolean')settings[k]=s[k];if(['auto','balanced','high'].includes(s.quality))settings.quality=s.quality;if(Number.isFinite(s.speed))settings.speed=clamp(s.speed,.5,2);}catch{}
 let dlg,run=null,opener=null,busy=false,serial=0,library,records,previousOverflow='',lastDive=false;
 const button=(value,label,graphic,cls='')=>'<button type="button" class="'+cls+'" data-v="'+value+'" title="'+label+'" aria-label="'+label+'">'+graphic+'<span>'+label+'</span></button>';
 function shell(){
@@ -23,9 +23,9 @@ function shell(){
  '<nav class="sv-views sv-glass" aria-label="Camera mode">'+button('over','Overview',I.over)+button('street','Street',I.street)+button('top','Top-down',I.top)+'</nav>'+
  '<div class="sv-top-actions">'+button('settings','Settings',I.gear,'sv-icon sv-glass')+button('close','Map',I.back,'sv-return sv-glass')+'</div></header>'+
  '<section id="sv-settings" class="sv-settings sv-glass" hidden aria-label="Viewer settings"><div class="sv-panel-title"><strong>View settings</strong>'+button('settings','Close settings',I.close,'sv-icon')+'</div><span class="sv-kicker">ANALYSIS LAYERS</span>'+
- [['damage','Damage zone'],['personnel','Response personnel'],['fall','Neutralisation / recovery point'],['labels','Screen-space labels']].map(([key,label])=>'<label class="sv-switch"><span>'+label+'</span><input type="checkbox" data-setting="'+key+'"><i></i></label>').join('')+
+ [['damage','Damage zone'],['route','Kaiju route'],['personnel','Individual KDC personnel'],['vehicles','Response vehicles'],['fall','Neutralisation / recovery point'],['labels','Screen-space labels']].map(([key,label])=>'<label class="sv-switch"><span>'+label+'</span><input type="checkbox" data-setting="'+key+'"><i></i></label>').join('')+
  '<span class="sv-kicker">CAMERA & RENDERING</span><label class="sv-option">Render resolution<select data-setting="quality"><option value="auto">Auto</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><label class="sv-option">Movement speed <output id="sv-speed"></output><input type="range" min=".5" max="2" step=".25" data-setting="speed"></label><button type="button" class="sv-text-btn" data-v="defaults">Restore defaults</button></section>'+
- '<section class="sv-hud sv-glass" aria-label="Incident information"><div class="sv-panel-title"><span class="sv-kicker">INCIDENT OVERVIEW</span><button type="button" class="sv-minimize" data-v="info" aria-expanded="true" aria-label="Collapse incident information">−</button></div><div id="sv-info-body"><div id="nk-site-info" aria-live="polite"></div><div id="sv-selection" hidden></div><div class="sv-source-note">Illustrative reconstruction. Marker positions and detachment sizes are modelled, not archived. The neutralisation marker is not an exact historical coordinate.</div></div></section>'+
+ '<section class="sv-hud sv-glass" aria-label="Incident information"><div class="sv-panel-title"><span class="sv-kicker">INCIDENT OVERVIEW</span><button type="button" class="sv-minimize" data-v="info" aria-expanded="true" aria-label="Collapse incident information">−</button></div><div id="sv-info-body"><div id="nk-site-info" aria-live="polite"></div><div id="sv-selection" hidden></div><div class="sv-source-note">Illustrative reconstruction. Personnel, vehicles, damage and kaiju route are modelled, not archived. Exact identities, deployments and neutralisation coordinates are not known.</div></div></section>'+
  '<div class="sv-nav sv-glass">'+button('minus','Zoom out',I.minus,'sv-icon')+button('reset','Reset camera',I.reset,'sv-icon')+button('plus','Zoom in',I.plus,'sv-icon')+'</div>'+
  '<div id="nk-site-pad" class="sv-pad sv-glass" hidden aria-label="Touch movement controls"><button type="button" data-hold="f" aria-label="Move forward">↑</button><button type="button" data-hold="l" aria-label="Move left">←</button><button type="button" data-hold="b" aria-label="Move backward">↓</button><button type="button" data-hold="r" aria-label="Move right">→</button></div>'+
  '<div class="sv-help"><span id="sv-compass">N</span><small id="nk-site-help">Loading view…</small></div><div class="nk-site-exit sv-exit-meter sv-glass" role="status" hidden><span>Continue zooming out to return to the map</span><i><em></em></i></div>';
@@ -54,11 +54,11 @@ function shell(){
  });
  selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=1')]).catch(e=>{library=null;throw e;}));}
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=2')]).catch(e=>{library=null;throw e;}));}
 function stop(){
  if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
  v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
- geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());v.renderer.dispose();v.renderer.forceContextLoss();
+ geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());v.scene.traverse(o=>{if(o.isLight&&o.shadow)o.shadow.dispose?.();});v.renderer.dispose();v.renderer.forceContextLoss();
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function open(id,from,opt={}){
@@ -75,13 +75,16 @@ async function open(id,from,opt={}){
   const S=M.buildSite(T,r);let renderer;
   for(const antialias of [true,false]){try{renderer=new T.WebGLRenderer({canvas:cv,antialias,alpha:false,powerPreference:'high-performance'});break;}catch{}}
   if(!renderer){const g=new Set(),m=new Set();S.scene.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)m.add(o.material);});g.forEach(x=>x.dispose());m.forEach(x=>x.dispose());throw Error('This device could not initialise WebGL. Try closing other graphics-heavy tabs or enabling hardware acceleration.');}
-  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-  const cam=new T.PerspectiveCamera(54,1,.15,S.half*12),half=S.half,maxD=S.maxD;
-  const o={theta:.72,phi:.94,dist:maxD*.78,tx:0,tz:0},w={x:0,y:2.1,z:0,yaw:0,pitch:0};
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+  const cam=new T.PerspectiveCamera(54,Math.max(.3,cv.clientWidth/Math.max(1,cv.clientHeight)),.15,S.half*16),half=S.half,[cx,cz]=S.frameCenter;
+  let maxD=M.fitDistance(S,cam.aspect,.72,.94,cam.fov);
+  const o={theta:.72,phi:.94,dist:maxD,tx:cx,tz:cz},w={x:0,y:2.1,z:0,yaw:0,pitch:0};
+  const fit=()=>M.fitDistance(S,cam.aspect,o.theta,o.phi,cam.fov);
+  function refit(force=false){const old=maxD,atEdge=o.dist>=old-.05;maxD=fit();if(force||atEdge||o.dist>=maxD){o.dist=maxD;o.tx=cx;o.tz=cz;}else{o.dist=clamp(o.dist,9,maxD);}}
   let mode='over',fly=null,leaving=false,out=0,outTimer=0,selected=null;
   const tempCamera=new T.PerspectiveCamera();
   const pose=(p,up,t)=>{const c=tempCamera;c.up.set(...up);c.position.set(...p);c.lookAt(...t);c.updateMatrixWorld();return{p:c.position.clone(),q:c.quaternion.clone()};};
-  const topPose=()=>pose([S.epi[0],maxD*1.05,S.epi[1]],[0,0,-1],[S.epi[0],0,S.epi[1]]);
+  const topPose=()=>pose([cx,M.fitDistance(S,cam.aspect,0,.035,cam.fov)+2,cz+.001],[0,0,-1],[cx,0,cz]);
   const streetPose=()=>pose([w.x,w.y,w.z],[0,1,0],[w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch)]);
   const orbitPose=()=>pose([o.tx+o.dist*Math.sin(o.phi)*Math.sin(o.theta),2+o.dist*Math.cos(o.phi),o.tz+o.dist*Math.sin(o.phi)*Math.cos(o.theta)],[0,1,0],[o.tx,2,o.tz]);
   const currentPose=()=>mode==='street'?streetPose():orbitPose();
@@ -96,23 +99,31 @@ async function open(id,from,opt={}){
     if(S.sea){x=fx-24;z=fz+34;}else if(S.kind==='coastal'&&fx>S.coast){x=S.coast-8;z=fz+28;}
     else if(S.kind==='agricultural'||S.kind==='woodland'){x=0;z=clamp(fz+28,-half+12,half-12);}
     Object.assign(w,{x,y:S.sea?7:2.1,z,yaw:Math.atan2(fx-x,fz-z),pitch:S.sea?-.12:0});
-   }else Object.assign(o,{theta:v==='top'?0:.72,phi:v==='top'?.035:.94,dist:v==='top'?maxD*.88:maxD*.78,tx:0,tz:0});
+   }else {Object.assign(o,{theta:v==='top'?0:.72,phi:v==='top'?.035:.94,tx:cx,tz:cz});refit(true);}
    refreshUI();if(animate)go(currentPose());else applyPose(currentPose());
   }
-  function resize(){const width=cv.clientWidth,height=cv.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);cam.aspect=width/height;cam.updateProjectionMatrix();}
+  function resize(){const width=cv.clientWidth,height=cv.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);const aspect=width/height;if(Math.abs(cam.aspect-aspect)>.0001){cam.aspect=aspect;cam.updateProjectionMatrix();refit();}}
   let activeQuality='';
   function applySettings(){
-   S.damageLayer.visible=settings.damage;for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:settings.personnel;
-   if(activeQuality!==settings.quality){activeQuality=settings.quality;renderer.setPixelRatio(settings.quality==='balanced'?1:Math.min(window.devicePixelRatio||1,settings.quality==='high'?2:1.5));resize();}
-   if(selected&&!selected.object.visible){selected=null;$('sv-selection').hidden=true;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
+   S.damageLayer.visible=settings.damage;S.routeLayer.visible=settings.route;S.personnelLayer.visible=settings.personnel;S.vehicleLayer.visible=settings.vehicles;for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:settings.personnel;
+   if(activeQuality!==settings.quality){activeQuality=settings.quality;renderer.setPixelRatio(settings.quality==='balanced'?1:Math.min(window.devicePixelRatio||1,settings.quality==='high'?2:1.5));renderer.shadowMap.enabled=settings.quality!=='balanced';const res=settings.quality==='high'?2048:1024;if(S.sun.shadow.mapSize.x!==res){S.sun.shadow.map?.dispose();S.sun.shadow.map=null;S.sun.shadow.mapSize.set(res,res);}resize();}
+   renderer.shadowMap.needsUpdate=true;
+   if(selected&&!(selected.kind==='member'?settings.personnel:selected.object.visible)){selected=null;$('sv-selection').hidden=true;highlight.visible=false;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
   }
   const session={off:[],raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set(),view,mode:()=>mode,zoom,leave,applySettings};run=session;
   const labels=$('sv-markers'),labelButtons=[];
+  const highlight=new T.Mesh(new T.RingGeometry(.64,.86,32),new T.MeshBasicMaterial({color:0xffd166,side:T.DoubleSide,depthTest:false,depthWrite:false}));highlight.rotation.x=-Math.PI/2;highlight.renderOrder=10;highlight.visible=false;S.scene.add(highlight);
   function selectMarker(p){
-   if(leaving)return;selected=p;$('sv-selection').hidden=false;
+   if(leaving)return;selected=p;highlight.visible=false;$('sv-selection').hidden=false;
    $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(p.kind==='fall'?'ILLUSTRATIVE SITE MARKER':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):n(p.count)+' modelled personnel · representative detachment only')+'</span>';
    labelButtons.forEach(({p:q,b})=>b.setAttribute('aria-pressed',String(q===p)));
    if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,35,maxD*.43);go(currentPose());}
+  }
+  function selectMember(p){
+   if(leaving||!settings.personnel)return;selected=p;highlight.position.set(p.x,p.y+.13,p.z);highlight.visible=true;
+   $('sv-selection').hidden=false;$('sv-selection').innerHTML='<div class="sv-selected-tag">MODELLED INDIVIDUAL</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.unit)+'</small><span>'+esc(p.source)+'</span>';
+   labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));
+   if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,16,Math.min(33,maxD));go(currentPose());}
   }
   for(const p of S.markers){
    const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='fall'?'sv-marker-fall':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(p.kind==='personnel'?', '+p.count+' illustrative personnel':', illustrative location'));
@@ -130,11 +141,14 @@ async function open(id,from,opt={}){
    }
    cam.getWorldDirection(heading);const angle=(Math.atan2(heading.x,-heading.z)*180/Math.PI+360)%360;$('sv-compass').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45)%8]+' '+Math.round(angle)%360+'°';
   }
-  const c=S.counts,total=S.positions.reduce((a,p)=>a+p.count,0),environment=S.kind.replace(/^./,c=>c.toUpperCase());
+  const c=S.counts,total=S.members.length,environment=S.kind.replace(/^./,c=>c.toUpperCase());
+  const assetCounts=Object.entries(S.vehicles.reduce((a,v)=>(a[v.kind]=(a[v.kind]||0)+1,a),{}));
   $('nk-site-title').textContent=r.location;$('sv-site-meta').textContent=r.id+' · '+(r.date||r.year)+' · '+environment+' · '+(r.fortitude==null?'Fortitude unknown':'F '+r.fortitude.toFixed(1));
   $('nk-site-info').innerHTML='<div class="sv-stats"><div><small>FORTITUDE</small><b>'+esc(r.fortitude==null?'—':r.fortitude.toFixed(1))+'</b></div><div><small>NEUTRALISED</small><b>'+esc(r.neutralised_count??'—')+'</b></div><div><small>RESPONSE UNITS</small><b>'+S.positions.length+'</b></div></div>'+
    '<div class="sv-legend"><span><i class="sv-ok"></i>'+c.ok+' intact</span><span><i class="sv-hit"></i>'+c.hit+' damaged</span><span><i class="sv-ruin"></i>'+c.ruin+' collapsed</span></div><small class="sv-muted">Generated structures, not archived building totals.</small>'+
-   '<div class="sv-responders">'+(S.positions.length?'<b>'+n(total)+' modelled personnel</b><small>Representative detachments, not total deployed.</small>': '<b>Response headcount unavailable</b><small>No recorded division / response unit to reconstruct.</small>')+'</div>'+
+   '<div class="sv-responders">'+(S.positions.length?'<b>'+n(total)+' modelled personnel</b><small>Each cyan point represents an individual. Select a unit below or click a point at closer zoom.</small>'+S.positions.map(p=>'<button type="button" class="sv-unit-link" data-unit="'+esc(p.id)+'"><span>'+esc(p.name)+'</span><b>'+n(p.count)+'</b></button>').join(''):'<b>Response headcount unavailable</b><small>No recorded division / response unit to reconstruct.</small>')+'</div>'+
+   (assetCounts.length?'<div class="sv-assets"><small>MODELLED RESPONSE ASSETS</small>'+assetCounts.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+
+   (!S.historical?'<div class="sv-route-key"><i></i><small>Amber arrows · modelled kaiju route</small></div>':'')+
    '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
   const hold=k=>session.held.has(k)||session.pad.has(k);
   function move(dt){
@@ -145,9 +159,8 @@ async function open(id,from,opt={}){
     w.z=clamp(w.z+(Math.cos(w.yaw)*f+Math.sin(w.yaw)*s)*13*speed,-half-20,half+20);
     w.y=clamp(w.y+((hold('u')?1:0)-(hold('dn')?1:0))*13*speed,1.8,100);
    }else{
-    o.theta-=((hold('ar')?1:0)-(hold('al')?1:0))*1.2*dt;o.phi=clamp(o.phi-((hold('au')?1:0)-(hold('ad')?1:0))*.8*dt,.035,1.52);
-    o.tx=clamp(o.tx+(-Math.sin(o.theta)*f+Math.cos(o.theta)*s)*28*speed,-half,half);
-    o.tz=clamp(o.tz+(-Math.cos(o.theta)*f-Math.sin(o.theta)*s)*28*speed,-half,half);
+    const yaw=((hold('ar')?1:0)-(hold('al')?1:0))*1.2*dt,tilt=((hold('au')?1:0)-(hold('ad')?1:0))*.8*dt;if(yaw||tilt){o.theta-=yaw;o.phi=clamp(o.phi-tilt,.035,1.52);refit();}
+    if(o.dist<maxD-.05){o.tx=clamp(o.tx+(-Math.sin(o.theta)*f+Math.cos(o.theta)*s)*28*speed,-half,half);o.tz=clamp(o.tz+(-Math.cos(o.theta)*f-Math.sin(o.theta)*s)*28*speed,-half,half);}
    }
   }
   function leave(){
@@ -157,17 +170,20 @@ async function open(id,from,opt={}){
   }
   const meter=dlg.querySelector('.sv-exit-meter');
   function push(f,edge){if(!edge||f<=1){out=0;meter.hidden=true;clearTimeout(outTimer);return;}out+=Math.log(f);meter.hidden=false;meter.querySelector('em').style.width=Math.min(100,out/1.1*100)+'%';clearTimeout(outTimer);outTimer=setTimeout(()=>{out=0;meter.hidden=true;},1100);if(out>=1.1){meter.hidden=true;leave();}}
-  function zoom(f){if(leaving)return;fly=null;if(mode==='street'){w.x=clamp(w.x+(1-f)*30*Math.sin(w.yaw),-half-20,half+20);w.z=clamp(w.z+(1-f)*30*Math.cos(w.yaw),-half-20,half+20);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=half*.88);}else{o.dist=clamp(o.dist*f,16,maxD);push(f,o.dist>=maxD-.01);}}
-  function look(dx,dy){if(leaving)return;fly=null;if(mode==='street'){w.yaw-=dx*.0048;w.pitch=clamp(w.pitch-dy*.004,-1.25,1.25);}else{o.theta-=dx*.005;o.phi=clamp(o.phi-dy*.005,.035,1.52);}}
+  function zoom(f){if(leaving)return;fly=null;if(mode==='street'){w.x=clamp(w.x+(1-f)*30*Math.sin(w.yaw),-half-20,half+20);w.z=clamp(w.z+(1-f)*30*Math.cos(w.yaw),-half-20,half+20);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=half*.88);}else{const wasAtEdge=o.dist>=maxD-.05;o.dist=clamp(o.dist*f,9,maxD);if(f>1&&o.dist>=maxD*.87){const t=clamp((o.dist/maxD-.87)/.13,0,1);o.tx+=(cx-o.tx)*t;o.tz+=(cz-o.tz)*t;}if(o.dist>=maxD-.05){o.tx=cx;o.tz=cz;}push(f,wasAtEdge&&o.dist>=maxD-.05);}}
+  function look(dx,dy){if(leaving)return;fly=null;if(mode==='street'){w.yaw-=dx*.0048;w.pitch=clamp(w.pitch-dy*.004,-1.25,1.25);}else{o.theta-=dx*.005;o.phi=clamp(o.phi-dy*.005,.035,1.52);refit();}}
   const on=(target,type,fn,options)=>{target.addEventListener(type,fn,options);session.off.push(()=>target.removeEventListener(type,fn,options));};
-  const points=new Map();let gap=0;
-  on(cv,'pointerdown',e=>{if(leaving)return;points.set(e.pointerId,[e.clientX,e.clientY]);gap=0;cv.setPointerCapture(e.pointerId);cv.classList.add('is-dragging');});
-  on(cv,'pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const[a,b]=[...points.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>1&&g>1)zoom(gap/g);gap=g;}else if(points.size===1)look(dx,dy);});
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])on(cv,type,e=>{points.delete(e.pointerId);gap=0;if(!points.size)cv.classList.remove('is-dragging');});
+  const points=new Map();let gap=0,clickStart=null;
+  const ray=new T.Raycaster(),mouse=new T.Vector2();
+  function pickMember(e){if(!settings.personnel||leaving||!S.hitMeshes.length)return;const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return;mouse.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);ray.setFromCamera(mouse,cam);const hit=ray.intersectObjects(S.hitMeshes,false)[0];if(hit){const p=hit.object.userData.members[hit.instanceId];if(p)selectMember(p);}}
+  on($('nk-site-info'),'click',e=>{const id=e.target.closest('[data-unit]')?.dataset.unit,p=S.positions.find(x=>x.id===id);if(p&&settings.personnel)selectMarker(p);});
+  on(cv,'pointerdown',e=>{if(leaving)return;points.set(e.pointerId,[e.clientX,e.clientY]);clickStart=points.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;gap=0;cv.setPointerCapture(e.pointerId);cv.classList.add('is-dragging');});
+  on(cv,'pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];if(clickStart&&Math.hypot(e.clientX-clickStart.x,e.clientY-clickStart.y)>5)clickStart=null;points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const[a,b]=[...points.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>1&&g>1)zoom(gap/g);gap=g;}else if(points.size===1)look(dx,dy);});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])on(cv,type,e=>{if(type==='pointerup'&&clickStart?.id===e.pointerId&&points.size===1)pickMember(e);clickStart=null;points.delete(e.pointerId);gap=0;if(!points.size)cv.classList.remove('is-dragging');});
   on(cv,'wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-140,140)*.00125));},{passive:false});
   on(document,'keydown',e=>{if(!dlg.open||leaving||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName||''))return;if(e.key==='+'||e.key==='='){zoom(.85);e.preventDefault();}else if(e.key==='-'){zoom(1.18);e.preventDefault();}else if(KEYS[e.code]){fly=null;session.held.add(KEYS[e.code]);e.preventDefault();}});
   on(document,'keyup',e=>{if(KEYS[e.code])session.held.delete(KEYS[e.code]);});
-  const clear=()=>{session.held.clear();session.pad.clear();points.clear();};on(window,'blur',clear);on(document,'visibilitychange',()=>{if(document.hidden)clear();});
+  const clear=()=>{session.held.clear();session.pad.clear();points.clear();clickStart=null;};on(window,'blur',clear);on(document,'visibilitychange',()=>{if(document.hidden)clear();});
   on(cv,'webglcontextlost',e=>{e.preventDefault();if(run===session&&!leaving){cancelAnimationFrame(session.raf);$('nk-site-info').textContent='Graphics context lost. Return to the map and reopen the reconstruction.';}});
   const observer=new ResizeObserver(resize);observer.observe(cv);session.off.push(()=>{observer.disconnect();clearTimeout(outTimer);});
   applySettings();view(opt.dive?'street':'over',false);resize();
