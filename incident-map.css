@@ -84,3 +84,19 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 .nk-dive,.nk-site-exit{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:grid;gap:5px;width:min(320px,86%);padding:8px 12px;background:#101112f2;border:1px solid #ffc400;color:#f3f0e9;font:12px var(--mono,monospace);text-align:center;z-index:4}
 .nk-dive[hidden],.nk-site-exit[hidden]{display:none}
 .nk-dive i,.nk-site-exit i{display:block;height:6px;background:#2c3b44}.nk-dive em,.nk-site-exit em{display:block;height:100%;width:0;background:#ffc400}
+
+/* Site view: clearer controls, free camera pad, tighter zoom range */
+#nk-site .nk-site-bar{display:grid;gap:4px;padding:10px 14px 8px;border-bottom:3px solid #ffc400}
+.nk-site-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nk-site-views{display:flex;gap:6px;flex-wrap:wrap}
+#nk-site .nk-site-bar button{min-height:48px;min-width:48px;padding:8px 16px;font:700 13px var(--mono,monospace);letter-spacing:1px;text-transform:uppercase;background:#1d2022;color:#f3f0e9;border:2px solid #8a9296}
+#nk-site .nk-site-views button[aria-pressed=true]{background:#ffc400;color:#111;border-color:#ffc400}
+#nk-site .nk-site-bar .nk-site-exit-btn{margin-left:auto;background:#ff5a3c;color:#111;border-color:#ffd0c4}
+.nk-site-bar small{font:11px var(--mono,monospace);color:#aab4b8}
+#nk-site-hud{position:absolute;left:12px;bottom:12px;display:grid;gap:8px;max-width:min(400px,calc(100vw - 170px))}
+#nk-site #nk-site-info{position:static;max-width:none}
+#nk-site-help{padding:6px 10px;background:#101112ee;border:1px solid #6d7478;font:11px/1.45 var(--mono,monospace);color:#cfd6d9}
+#nk-site-pad{position:absolute;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,58px);grid-template-areas:". f ." "l b r";gap:6px;touch-action:none}
+#nk-site-pad[hidden]{display:none}
+#nk-site-pad button{width:58px;height:58px;font-size:20px;background:#101112e8;color:#ffc400;border:2px solid #ffc400;touch-action:none}
+#nk-site-pad [data-hold=f]{grid-area:f}#nk-site-pad [data-hold=l]{grid-area:l}#nk-site-pad [data-hold=b]{grid-area:b}#nk-site-pad [data-hold=r]{grid-area:r}

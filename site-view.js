@@ -9,8 +9,11 @@ let T,dlg,records,run=null,opener=null;
 function shell(){
   if(dlg)return;
   dlg=document.createElement('dialog');dlg.id='nk-site';dlg.setAttribute('aria-label','Simulated site view');
-  dlg.innerHTML='<div class="nk-site-bar"><strong id="nk-site-title">SITE VIEW</strong><span>SIMULATED RECONSTRUCTION · GENERATED GEOMETRY · NOT A REAL PLACE</span><div><button type="button" data-v="over">Overview</button> <button type="button" data-v="street">Street</button> <button type="button" data-v="top">Top</button> <button type="button" data-v="close" aria-label="Close site view">×</button></div></div><canvas id="nk-site-canvas" tabindex="0" aria-label="3D site model. Drag or use arrow keys to look around, scroll or plus and minus to zoom."></canvas><div id="nk-site-info" aria-live="polite"></div><div class="nk-site-exit" role="status" hidden><span>Keep zooming out to return to the map</span><i><em></em></i></div>';
+  dlg.innerHTML='<div class="nk-site-bar"><div class="nk-site-top"><strong id="nk-site-title">SITE VIEW</strong><div class="nk-site-views" role="group" aria-label="Camera view"><button type="button" data-v="over" aria-pressed="true">Overview</button><button type="button" data-v="street" aria-pressed="false">Street</button><button type="button" data-v="top" aria-pressed="false">Top</button></div><button type="button" class="nk-site-exit-btn" data-v="close" aria-label="Exit site view and return to the map">✕ Exit to map</button></div><small>SIMULATED RECONSTRUCTION · GENERATED GEOMETRY · NOT A REAL PLACE</small></div><canvas id="nk-site-canvas" tabindex="0" aria-label="3D site model. Controls are listed on screen."></canvas><div id="nk-site-hud"><div id="nk-site-info" aria-live="polite"></div><div id="nk-site-help"></div></div><div id="nk-site-pad" hidden><button type="button" data-hold="f" aria-label="Move forward">▲</button><button type="button" data-hold="l" aria-label="Move left">◀</button><button type="button" data-hold="b" aria-label="Move backward">▼</button><button type="button" data-hold="r" aria-label="Move right">▶</button></div><div class="nk-site-exit" role="status" hidden><span>Keep zooming out to return to the map</span><i><em></em></i></div>';
   document.body.append(dlg);
+  const padOn=e=>{const k=e.target.closest('[data-hold]')?.dataset.hold;if(k&&run){run.pad.add(k);e.target.setPointerCapture?.(e.pointerId);e.preventDefault();}};
+  const padOff=e=>{const k=e.target.closest?.('[data-hold]')?.dataset.hold;if(k&&run)run.pad.delete(k);};
+  dlg.addEventListener('pointerdown',padOn);for(const t of ['pointerup','pointercancel','lostpointercapture'])dlg.addEventListener(t,padOff);
   dlg.addEventListener('click',e=>{const v=e.target.closest('[data-v]')?.dataset.v;if(v==='close')dlg.close();else if(v&&run)run.view(v);});
   dlg.addEventListener('close',()=>{stop();dlg.getAnimations().forEach(a=>a.cancel());$('nk-map')?.getAnimations().forEach(a=>a.cancel());document.documentElement.style.overflow='';(opener&&opener.isConnected?opener:document.getElementById('nk-map'))?.focus?.({preventScroll:true});});
 }
@@ -52,65 +55,90 @@ function build(r){
   const e=near(0,0),m=new T.Mesh(new T.CylinderGeometry(.35,.35,40,12),new T.MeshBasicMaterial({color:0xffc400,transparent:true,opacity:.35}));
   m.position.set(e[0],20,e[1]);scene.add(m);
   const ring=new T.Mesh(new T.RingGeometry(3,3.4,48),new T.MeshBasicMaterial({color:0xffc400,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(e[0],.06,e[1]);scene.add(ring);
-  return {scene,sev,epi:e,half,counts};
+  return {scene,sev,epi:e,half,counts,maxD:sea==='all'?62:half*2.6};
 }
 
+const RM=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+const HELP={over:'Drag: rotate · Scroll or pinch: zoom · W A S D: pan · Arrow keys: orbit',top:'Drag: rotate · Scroll or pinch: zoom · W A S D: pan · Arrow keys: tilt',street:'W A S D or arrow keys: move · Drag: look · Q / E: turn · R / F: up / down · Shift: run'};
+const KEYS={KeyW:'f',KeyS:'b',KeyA:'l',KeyD:'r',ArrowUp:'au',ArrowDown:'ad',ArrowLeft:'al',ArrowRight:'ar',KeyQ:'tl',KeyE:'tr',KeyR:'u',KeyF:'dn',ShiftLeft:'run',ShiftRight:'run'};
+
 async function open(id,from,opt={}){
-  shell();opener=from;const mapEl=$('nk-map'),fx=opt.dive&&mapEl&&!matchMedia('(prefers-reduced-motion:reduce)').matches;
-  if(fx){mapEl.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';mapEl.animate([{transform:'scale(1)',opacity:1,filter:'none'},{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'}],{duration:900,easing:'ease-in',fill:'forwards'});await new Promise(r=>setTimeout(r,520));}
-  dlg.showModal();document.documentElement.style.overflow='hidden';
-  if(fx)dlg.animate([{opacity:0},{opacity:1}],{duration:650,fill:'backwards'});
-  const info=$('nk-site-info');info.textContent='Loading site model…';$('nk-site-canvas').focus({preventScroll:true});
+  shell();if(dlg.open)return;opener=from;
+  const mapEl=$('nk-map'),fx=opt.dive&&mapEl&&!RM(),undo=()=>mapEl?.getAnimations().forEach(a=>a.cancel());
+  const fail=m=>{if(!dlg.open)dlg.showModal();document.documentElement.style.overflow='hidden';$('nk-site-info').textContent=m;undo();};
+  if(!fx){dlg.showModal();document.documentElement.style.overflow='hidden';$('nk-site-info').textContent='Loading site model…';}
   try{T=T||await import('./vendor/three.module.min.js');records=records||(await(await fetch('data/incidents.json?v=20261208-nkir4')).json()).records;}
-  catch{info.textContent='Site view could not load its 3D library.';return;}
-  const r=records.find(x=>x.id===id);if(!r){info.textContent='Record not found.';return;}
-  stop();
-  let renderer;try{renderer=new T.WebGLRenderer({canvas:$('nk-site-canvas'),antialias:true});}catch{info.textContent='Site view needs WebGL, which this browser or device has not enabled.';return;}
+  catch{fail('Site view could not load its 3D library.');return;}
+  const r=records.find(x=>x.id===id);if(!r){fail('Record not found.');return;}
+  // A fresh canvas every time: a canvas whose WebGL context was released cannot be reused.
+  const old=$('nk-site-canvas'),cv=old.cloneNode(false);old.replaceWith(cv);stop();
+  let renderer;for(const aa of [true,false]){try{renderer=new T.WebGLRenderer({canvas:cv,antialias:aa});break;}catch{}}
+  if(!renderer){fail('Site view needs WebGL, which this browser or device has not enabled. Closing other tabs or restarting the browser may help.');return;}
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  const S=build(r),cam=new T.PerspectiveCamera(55,1,.1,400),half=S.half;
-  const o={th:.7,ph:1,dist:half*2.4},w={x:0,z:0,yaw:0,pitch:.05};let mode='orbit',spin=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const S=build(r),cam=new T.PerspectiveCamera(55,1,.1,400),half=S.half,maxD=S.maxD;
+  const o={th:.7,ph:1,dist:maxD*.78,tx:0,tz:0},w={x:0,y:1.7,z:0,yaw:0,pitch:.05};let mode='orbit',spin=!RM();
+  const ui=v=>{dlg.querySelectorAll('.nk-site-views [data-v]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));$('nk-site-help').textContent=HELP[v]+' · Esc: exit';$('nk-site-pad').hidden=v!=='street';};
   const view=v=>{spin=false;
-    if(v==='over'){mode='orbit';Object.assign(o,{th:.7,ph:1,dist:half*2.4});}
-    else if(v==='top'){mode='orbit';Object.assign(o,{th:0,ph:.06,dist:half*2.7});}
-    else{mode='walk';const sx=Math.round((S.epi[0]+half)/9)*9-half;w.x=sx;w.z=clamp(S.epi[1]+22,-half-8,half+8);w.yaw=Math.atan2(S.epi[0]-w.x,S.epi[1]-w.z);w.pitch=.05;}};
+    if(v==='over'){mode='orbit';Object.assign(o,{th:.7,ph:1,dist:maxD*.78,tx:0,tz:0});}
+    else if(v==='top'){mode='orbit';Object.assign(o,{th:0,ph:.06,dist:maxD*.9,tx:0,tz:0});}
+    else{mode='walk';const sx=Math.round((S.epi[0]+half)/9)*9-half;Object.assign(w,{x:sx,y:1.7,z:clamp(S.epi[1]+22,-half-8,half+8),pitch:.05});w.yaw=Math.atan2(S.epi[0]-w.x,S.epi[1]-w.z);}
+    ui(v);};
   let dv=null,out=0,outT=0;const exitMeter=dlg.querySelector('.nk-site-exit');
   const pose=(p,up,t)=>{const c=new T.PerspectiveCamera();c.up.set(...up);c.position.set(...p);c.lookAt(...t);c.updateMatrixWorld();return{p:c.position.clone(),q:c.quaternion.clone()};};
-  const topPose=()=>pose([S.epi[0],half*3,S.epi[1]],[0,0,-1],[S.epi[0],0,S.epi[1]]);
+  const topPose=()=>pose([S.epi[0],maxD*1.1,S.epi[1]],[0,0,-1],[S.epi[0],0,S.epi[1]]);
   const fly=(a,b,dur,done)=>{dv={a,b,t0:performance.now(),dur,done};};
   const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-  const leave=()=>{if(dv&&dv.exit)return;if(matchMedia('(prefers-reduced-motion:reduce)').matches){dlg.close();return;}
-    $('nk-map').style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';
-    $('nk-map').animate([{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'},{transform:'scale(1)',opacity:1,filter:'none'}],{duration:600,easing:'ease-out'});
+  const leave=()=>{if(dv&&dv.exit)return;if(RM()){dlg.close();return;}
+    mapEl.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';
+    mapEl.animate([{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'},{transform:'scale(1)',opacity:1,filter:'none'}],{duration:600,easing:'ease-out'});
     dlg.animate([{opacity:1},{opacity:0}],{duration:650,fill:'forwards'});
     fly({p:cam.position.clone(),q:cam.quaternion.clone()},topPose(),900,()=>dlg.close());dv.exit=true;};
   const push=(f,edge)=>{if(!edge||f<=1)return;out+=Math.log(f);exitMeter.hidden=false;exitMeter.querySelector('em').style.width=Math.min(100,out/1.1*100)+'%';clearTimeout(outT);outT=setTimeout(()=>{out=0;exitMeter.hidden=true;},900);if(out>=1.1){out=0;exitMeter.hidden=true;leave();}};
-  const move=s=>{w.x=clamp(w.x+Math.sin(w.yaw)*s,-half-10,half+10);w.z=clamp(w.z+Math.cos(w.yaw)*s,-half-10,half+10);};
+  const move=s=>{w.x=clamp(w.x+Math.sin(w.yaw)*s,-half-12,half+12);w.z=clamp(w.z+Math.cos(w.yaw)*s,-half-12,half+12);};
   const look=(dx,dy)=>{if(dv)return;spin=false;if(mode==='orbit'){o.th-=dx*.006;o.ph=clamp(o.ph-dy*.006,.05,1.5);}else{w.yaw-=dx*.005;w.pitch=clamp(w.pitch-dy*.004,-1,1);}};
-  const zoom=f=>{if(dv)return;spin=false;if(mode==='orbit'){o.dist=clamp(o.dist*f,12,half*4);push(f,o.dist>=half*4-.01);}else{move((1-f)*30);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=30);}};
-  const pts=new Map();let gap=0;const cv=$('nk-site-canvas');
+  const zoom=f=>{if(dv)return;spin=false;if(mode==='orbit'){o.dist=clamp(o.dist*f,12,maxD);push(f,o.dist>=maxD-.01);}else{move((1-f)*30);push(f,Math.hypot(w.x-S.epi[0],w.z-S.epi[1])>=30);}};
+  // free camera: held keys (and on-screen pad) act every frame, only while this dialog is open
+  run={off:[],view,raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set()};
+  const hold=k=>run.held.has(k)||run.pad.has(k),H=(k,a)=>hold(k)||(mode==='walk'&&hold(a));
+  const step=dt=>{if(!run.held.size&&!run.pad.size)return;spin=false;
+    const f=(H('f','au')?1:0)-(H('b','ad')?1:0),s=(H('r','ar')?1:0)-(H('l','al')?1:0),sp=(hold('run')?2.4:1)*dt;
+    if(mode==='walk'){w.yaw+=((hold('tl')?1:0)-(hold('tr')?1:0))*1.6*dt;
+      w.x=clamp(w.x+(Math.sin(w.yaw)*f-Math.cos(w.yaw)*s)*12*sp,-half-12,half+12);w.z=clamp(w.z+(Math.cos(w.yaw)*f+Math.sin(w.yaw)*s)*12*sp,-half-12,half+12);
+      w.y=clamp(w.y+((hold('u')?1:0)-(hold('dn')?1:0))*10*sp,1.2,70);}
+    else{o.th-=((hold('ar')?1:0)-(hold('al')?1:0))*1.2*dt;o.ph=clamp(o.ph-((hold('au')?1:0)-(hold('ad')?1:0))*.8*dt,.05,1.5);
+      o.tx=clamp(o.tx+(-Math.sin(o.th)*f+Math.cos(o.th)*s)*18*sp,-half,half);o.tz=clamp(o.tz+(-Math.cos(o.th)*f-Math.sin(o.th)*s)*18*sp,-half,half);}};
+  const kd=e=>{if(!dlg.open||e.ctrlKey||e.metaKey||e.altKey)return;if(dv)dv.skip=true;
+    if(e.key==='+'||e.key==='='){zoom(.85);e.preventDefault();}else if(e.key==='-'){zoom(1.18);e.preventDefault();}
+    else if(KEYS[e.code]){run.held.add(KEYS[e.code]);e.preventDefault();}};
+  const ku=e=>{if(KEYS[e.code])run.held.delete(KEYS[e.code]);};
+  const clear=()=>{run.held.clear();run.pad.clear();};
+  document.addEventListener('keydown',kd);document.addEventListener('keyup',ku);window.addEventListener('blur',clear);
+  run.off.push(()=>{document.removeEventListener('keydown',kd);document.removeEventListener('keyup',ku);window.removeEventListener('blur',clear);});
+  const pts=new Map();let gap=0;
   const on=(t,fn,opt)=>{cv.addEventListener(t,fn,opt);run.off.push(()=>cv.removeEventListener(t,fn,opt));};
-  run={off:[],view,raf:0,renderer,scene:S.scene};
-  for(const t of ['pointerdown','wheel','keydown'])on(t,()=>{if(dv)dv.skip=true;},{passive:true});
+  for(const t of ['pointerdown','wheel'])on(t,()=>{if(dv)dv.skip=true;},{passive:true});
   on('pointerdown',e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);gap=0;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
   on('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
     if(pts.size===2){const [m,n]=[...pts.values()],g=Math.hypot(m[0]-n[0],m[1]-n[1]);if(gap)zoom(gap/g);gap=g;}else look(dx,dy);});
   for(const t of ['pointerup','pointercancel'])on(t,e=>{pts.delete(e.pointerId);gap=0;cv.style.cursor='grab';});
   on('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-120,120)*.0012));},{passive:false});
-  on('keydown',e=>{const k=e.key;let used=true;
-    if(k==='ArrowLeft')look(-14,0);else if(k==='ArrowRight')look(14,0);
-    else if(k==='ArrowUp'){if(mode==='walk')move(1.5);else look(0,-14);}else if(k==='ArrowDown'){if(mode==='walk')move(-1.5);else look(0,14);}
-    else if(k==='+'||k==='=')zoom(.85);else if(k==='-')zoom(1.18);else used=false;if(used)e.preventDefault();});
-  const ro=new ResizeObserver(()=>{const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();});ro.observe(cv);run.off.push(()=>ro.disconnect());
+  const ro=new ResizeObserver(()=>{const W=cv.clientWidth,H2=cv.clientHeight;if(!W||!H2)return;renderer.setSize(W,H2,false);cam.aspect=W/H2;cam.updateProjectionMatrix();});ro.observe(cv);run.off.push(()=>ro.disconnect());
   $('nk-site-title').textContent=r.id+' · SITE VIEW';
   const c=S.counts,n=v=>v==null?'Unknown':Number(v).toLocaleString('en-GB');
-  info.innerHTML='<b>'+esc(r.location)+'</b><br>Fortitude '+esc(r.fortitude==null?'?':r.fortitude)+' · Displaced '+n(r.displaced)+' · Civilian deaths '+n(r.civilian_fatalities)+'<br><span style="color:#ffc400">▮</span> intact '+c.ok+' <span style="color:#ff6a3d">▮</span> damaged '+c.hit+' <span style="color:#ff3d2e">▮</span> destroyed '+c.ruin+'<br><small>Buildings are generated from this record\'s id. Damage scales with its recorded fortitude and destruction; it is not a survey.</small>';
-  const frame=()=>{if(!run)return;if(spin)o.th+=.0025;
+  $('nk-site-info').innerHTML='<b>'+esc(r.location)+'</b><br>Fortitude '+esc(r.fortitude==null?'?':r.fortitude)+' · Displaced '+n(r.displaced)+' · Civilian deaths '+n(r.civilian_fatalities)+'<br><span style="color:#ffc400">▮</span> intact '+c.ok+' <span style="color:#ff6a3d">▮</span> damaged '+c.hit+' <span style="color:#ff3d2e">▮</span> destroyed '+c.ruin+'<br><small>Buildings are generated from this record\'s id. Damage scales with its recorded fortitude and destruction; it is not a survey.</small>';
+  ui('over');
+  let last=performance.now();
+  const frame=(now=performance.now())=>{if(!run)return;const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(!dv)step(dt);if(spin)o.th+=.0025;
     if(dv){const t=Math.min(1,(performance.now()-dv.t0)/dv.dur),e=ease(dv.skip?1:t);cam.position.lerpVectors(dv.a.p,dv.b.p,e);cam.quaternion.slerpQuaternions(dv.a.q,dv.b.q,e);if(t>=1||dv.skip){const d=dv,fn=d.done;dv=d.exit?d:null;d.done=null;fn?.();}}
-    else if(mode==='orbit'){cam.position.set(o.dist*Math.sin(o.ph)*Math.sin(o.th),2+o.dist*Math.cos(o.ph),o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(0,2,0);}
-    else{cam.position.set(w.x,1.7,w.z);cam.lookAt(w.x+Math.sin(w.yaw)*Math.cos(w.pitch),1.7+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch));}
+    else if(mode==='orbit'){cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),2+o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,2,o.tz);}
+    else{cam.position.set(w.x,w.y,w.z);cam.lookAt(w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch));}
     renderer.render(S.scene,cam);run.raf=requestAnimationFrame(frame);};
-  if(opt.dive&&!matchMedia('(prefers-reduced-motion:reduce)').matches){view('street');const st=pose([w.x,1.7,w.z],[0,1,0],[w.x+Math.sin(w.yaw)*Math.cos(w.pitch),1.7+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch)]),tp=topPose();cam.position.copy(tp.p);cam.quaternion.copy(tp.q);fly(tp,st,2800);}
-  frame();
+  if(fx){mapEl.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';
+    mapEl.animate([{transform:'scale(1)',opacity:1,filter:'none'},{transform:'scale(2.6)',opacity:0,filter:'blur(4px) brightness(1.5)'}],{duration:900,easing:'ease-in',fill:'forwards'});
+    await new Promise(r=>setTimeout(r,520));dlg.showModal();document.documentElement.style.overflow='hidden';dlg.animate([{opacity:0},{opacity:1}],{duration:650,fill:'backwards'});}
+  if(opt.dive&&!RM()){view('street');const st=pose([w.x,w.y,w.z],[0,1,0],[w.x+Math.sin(w.yaw)*Math.cos(w.pitch),w.y+Math.sin(w.pitch),w.z+Math.cos(w.yaw)*Math.cos(w.pitch)]),tp=topPose();cam.position.copy(tp.p);cam.quaternion.copy(tp.q);fly(tp,st,2800);}
+  last=performance.now();frame();cv.focus({preventScroll:true});
 }
 function stop(){if(!run)return;cancelAnimationFrame(run.raf);run.off.forEach(f=>f());run.scene.traverse(o=>o.geometry?.dispose());run.renderer.dispose();run.renderer.forceContextLoss();run=null;}
 let busy=false;
