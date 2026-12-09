@@ -30,7 +30,7 @@ export function scenarioModel(r){
 export function buildSite(T,r){
  const S=scenarioModel(r),R=rng(S.seed),{kind,half,coast,severity,route,width,fall}=S;
  const scene=new T.Scene(),sky=kind==='offshore'?0x7896a6:0x9aaebc;
- scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.00105);
+ scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.0008);
  const ambient=new T.HemisphereLight(0xdcecff,0x736b5d,1.55),sun=new T.DirectionalLight(0xffedcf,2.7);
  sun.position.set(-95,160,75);sun.castShadow=true;sun.shadow.camera.left=-half*1.6;sun.shadow.camera.right=half*1.6;sun.shadow.camera.top=half*1.6;sun.shadow.camera.bottom=-half*1.6;sun.shadow.camera.near=1;sun.shadow.camera.far=550;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00035;sun.shadow.normalBias=.08;scene.add(ambient,sun,sun.target);
  const objects=new T.Group(),damageLayer=new T.Group(),routeLayer=new T.Group(),markerLayer=new T.Group(),personnelLayer=new T.Group(),vehicleLayer=new T.Group();scene.add(objects,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer);
@@ -315,7 +315,7 @@ export function buildSite(T,r){
  for(const p of markers)extent(p.x,p.z,4,4,5,p.deckY||0);
  if(!framePoints.length)extent(0,0,half,half);
  const xs=framePoints.map(p=>p[0]),zs=framePoints.map(p=>p[2]),center=[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...zs)+Math.min(...zs))/2];
- return {...S,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:half*2.2,half,footprints,ambient,sun,sky,drawBatches:batches.size};
+ return {...S,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
 }
 
 // Distance required to contain the complete populated site in the camera frustum.
@@ -326,4 +326,10 @@ export function fitDistance(site,aspect,theta,phi,fov=54){
  let result=24;for(const p of site.framePoints){const x=p[0]-cx,y=p[1]-2,z=p[2]-cz,back=x*sp*st+y*cp+z*sp*ct,side=x*ct-z*st,up=-x*cp*st+y*sp-z*cp*ct;
   result=Math.max(result,back+Math.max(Math.abs(side)/th,Math.abs(up)/tv));}
  return Math.max(28,result+1.5);
+}
+
+// Close reconstruction browsing: never zoom farther out to fit the district.
+// Smaller maritime scenes may use a tighter natural fit. Pan remains available at the limit.
+export function zoomLimit(site,aspect,theta,phi,fov=54){
+ return Math.min(site.maxD,fitDistance(site,aspect,theta,phi,fov));
 }

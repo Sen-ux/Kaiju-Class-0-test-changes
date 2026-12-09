@@ -100,3 +100,11 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nk-site-pad[hidden]{display:none}
 #nk-site-pad button{width:58px;height:58px;font-size:20px;background:#101112e8;color:#ffc400;border:2px solid #ffc400;touch-action:none}
 #nk-site-pad [data-hold=f]{grid-area:f}#nk-site-pad [data-hold=l]{grid-area:l}#nk-site-pad [data-hold=b]{grid-area:b}#nk-site-pad [data-hold=r]{grid-area:r}
+
+/* Persistent 3D reconstruction hint, visible in normal and expanded map views. */
+#nkir .nk-3d-tip{display:flex;align-items:center;gap:9px;margin:0 0 9px;padding:10px 12px;border:1px solid #49514b;border-left:3px solid #ffc400;background:#22282b;color:#ffc400;font-size:12px;line-height:1.5;min-width:0}
+#nkir .nk-3d-tip svg{flex:0 0 19px;display:block}
+#nkir .nk-3d-tip span{min-width:0}
+#nkir .nk-3d-tip strong{color:#f4f1e7;font-size:12px;font-weight:700}
+#nkir .nk-3d-tip small{color:#bec9cd;font-size:11px;line-height:1.5}
+@media(max-width:600px){#nkir .nk-3d-tip{align-items:flex-start;padding:8px 10px}#nkir .nk-3d-tip small{display:block;margin-top:3px}}

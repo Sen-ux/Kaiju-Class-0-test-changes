@@ -83,7 +83,7 @@
   const {w,h:height}=dimensions,scale=view.scale,dx=w/2-view.cx*scale,dy=height/2-view.cy*scale,at=c=>xy(c).map(v=>v*scale);
   if(lastScale!==scale){spider=null;pop.hidden=true;lastScale=scale;}
   const size=w+'x'+height;
-  if(map.dataset.size!==size){map.dataset.size=size;drawn='';map.innerHTML='<rect width="'+w+'" height="'+height+'" fill="#06121f"/><g id="nk-geo">'+paths+'<g id="nk-under"></g></g><g id="nk-marks"></g><text x="12" y="'+(height-10)+'" font-size="10" fill="#aabdc7" pointer-events="none">Scroll or pinch to zoom · zoom into a dot to enter its site</text>';}
+  if(map.dataset.size!==size){map.dataset.size=size;drawn='';map.innerHTML='<rect width="'+w+'" height="'+height+'" fill="#06121f"/><g id="nk-geo">'+paths+'<g id="nk-under"></g></g><g id="nk-marks"></g><text x="12" y="'+(height-10)+'" font-size="10" fill="#aabdc7" pointer-events="none">Scroll or pinch · zoom in on incident dots for 3D view</text>';}
   $('nk-geo').setAttribute('transform','translate('+dx+' '+dy+') scale('+scale+')');
   $('nk-marks').setAttribute('transform','translate('+dx+' '+dy+')');
   hud();
