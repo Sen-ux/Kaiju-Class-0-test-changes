@@ -14,7 +14,7 @@ Missing images show intentional archive placeholders. Upload the existing promot
 
 ## Data
 
-- data/world.json: 32 personnel profiles, 6 divisions, 10 historical milestones, 6 Numbered Series systems.
+- data/world.json: 32 personnel profiles, 6 divisions, 10 historical milestones, 12 Numbered Series systems.
 - data/archive.json: 30 selected historical records, casualty figures and concise suppression summaries, transcribed from the historical archive pack. These are fictional examples and do not constrain generated story encounters.
 - index.html: navigation, world lore, landing page, registry views.
 - styles.css: black, ivory and industrial yellow visual identity.
@@ -26,7 +26,7 @@ The archive summaries are condensed for this first version; the original detaile
 
 ## Audio archive (Vol. 01)
 
-The floating audio player uses native HTML audio, a sequential loop, track selection, seek, play/pause, mute and volume controls. Playback is attempted automatically on entry unless the visitor has previously switched music off. If the browser blocks audible autoplay, the player displays PLAY and retries on the first ordinary user interaction or an explicit play request. The panel may be collapsed without interrupting playback, and track and volume preferences are stored locally. Default volume is 20%.
+The compact top-right audio console uses native HTML audio, sequential or shuffle playback, repeat-all or repeat-one, track selection, seek, play/pause, mute and volume controls. Playback is attempted automatically on entry unless the visitor has previously switched music off. If the browser blocks audible autoplay, the player displays PLAY and retries on the first ordinary user interaction or an explicit play request. The panel may be collapsed without interrupting playback, and track and volume preferences are stored locally. Default volume is 20%.
 
 Place the original eight MP3s under `assets/music/` with their exact filenames (including spaces and capitalisation):
 ```
@@ -65,7 +65,7 @@ All hash-based module links (header navigation, home call-to-action buttons, lin
 
 ## Audio dock and page footer
 
-The audio controls sit at the upper-right beneath the sticky navigation and terminal status bar. The playlist opens downwards and is bounded by the available viewport height. Large displays use the side gutter; smaller screens reserve a compact control strip. The old bottom audio clearance padding has been removed, and the full-height flex layout places the footer flush at the end of both short and long pages.
+The audio controls sit in their original upper-right position beneath the sticky navigation and terminal status bar; ultrawide layouts use the side gutter. A yellow square play/pause button and adjacent expansion button control the audio console; the track label shows the selected song. The absolutely positioned panel opens downwards without altering document height, with a viewport-bounded scrolling playlist. Opening uses a 440 ms signal-strip/height reveal, closing 314 ms, and reduced-motion preferences bypass the animation. Outside clicks, Escape and module navigation dismiss the panel without interrupting playback. The old bottom audio clearance padding has been removed, and the full-height flex layout places the footer flush at the end of both short and long pages.
 
 ## Civilian recovery services / KES
 
@@ -93,3 +93,23 @@ The homepage includes a fictional public statement from Director-General Masanor
 ## Personnel character voices
 
 Every one of the 32 personnel records includes a short, original in-universe `quote` field in `data/world.json`. Quotes reflect existing personality, duties and initial-story circumstances without revealing future story developments. The personnel card displays the quote beneath the role and above the RCP or non-combat indicator, with right-aligned text and department-specific accent; the expanded dossier repeats the same quote. No original character fields or stats have changed.
+
+## Fictional national readiness and operations ticker
+
+The homepage has a simulated neutralisation tally starting at 502 explicitly counted specimens/associated organisms in 194 of 239 neutralised incident records (45 counts are unrecorded; the 1908 deceased evidence is excluded). This is a published-record subtotal, not the true nationwide historical total. Newly authored in-universe strength figures: 28,800 KDC (9,600 frontline suppression + 19,200 command/support including training, R&D and logistics) and 7,200 independent civilian KES, 36,000 combined. The 32 featured profiles are a selected registry. The simulation retains the common calendar epoch of 8 December 2026 and the 502 baseline. All six established KDC bases (Shinonome, Kurogane, Kisaragi, Hayate, Minato and Hakurei) have independent seeded reporting schedules, with staggered initial reports, different local gap ranges, occasional short 1–3-day follow-up clusters and longer quiet periods of weeks or months. Small hourly offsets stagger later reports. Reports add 1–6 neutralisations, including associated organisms, with mostly single-specimen reports and different multi-specimen probabilities by base; each report is counted once nationally. Intervals scale inversely with suppression staffing, using the existing 9,600 frontline reference. The schedules are deterministic fictional simulation parameters, not historical forecasts or live intelligence. They remain consistent across visits and visitors without a server or random resets. Only changed digits roll upward over 660 ms; the last viewed count is stored locally so missed reports can animate when the visitor returns. The monitor identifies the reporting division when a new report is confirmed, or a synchronised aggregate when several reports have accumulated. A persistent latest-report line identifies the base(s) and their respective increases; no next-report countdown is exposed. The historical incident dataset is unchanged. The four main section headings match the homepage hero's Impact display face, weight and 0.025em letter spacing, retaining responsive section sizing and departmental colours.
+
+## Numbered Series operator registry
+
+All twelve Numbered Series cards and expanded files display the operator field. Nozomi Hasekura remains Echo's confirmed current operator. Furnace remains operational with its operator not publicly listed; no established name has been verified. Recoil remains an operational asset pending reassignment; Masanori Kurose is its former operator, retired from use of the system following neurological injury. No replacement identity is invented or implied. Operator records follow established story and personnel continuity. Slipstream remains unassigned; Palimpsest remains restricted/experimental with no public operational assignment. NS-06 Stillpoint (source specimen IK-06 Stilljaw) is listed as Experimental / restricted, with operator CLASSIFIED; no identity or confirmation of a current assignment is disclosed in the public registry. The weapon's rating and restrictions remain visible, and existing personnel profiles remain unchanged. The classification is an in-universe display convention, not an actual access control.
+
+## Standard-issue anti-kaiju armaments
+
+The Armaments module now includes fourteen standard equipment families in three independently expandable native details groups: six ranged, six close quarters, two protection and support. SA-01–SA-14 (Standard Armament) are catalogue identifiers, not unique model assignments. Each family derives from established personnel equipment descriptions and includes a service overview, issue classification, variants, limitations and named personnel examples. New descriptive details are fictional catalogue worldbuilding; no character assignment, Numbered Series record, personalised armament or historical incident has been changed. Standard equipment does not inherit exceptional-core powers or guarantee a particular fortitude rating. Image placeholders are intentional; artwork may be added at `assets/armaments/sa-01.webp` through `sa-14.webp` (landscape 16:10 recommended). Standard cards and detailed records use the same existing archive modal. The three categories begin collapsed to preserve access to the Numbered Series and personalised registry.
+
+## Extended Numbered Series registry (NS-07–NS-12)
+
+Six additional fictional systems extend the registry to twelve without modifying NS-01–NS-06 or the fourteen standard equipment families. NS-07 Bulwark, NS-08 Lattice and NS-09 Undertow are operational with unnamed, non-featured KDC operators assigned respectively to the Second, Third and Fifth Divisions. NS-10 Afterimage has no confirmed compatible candidate. NS-11 Chorus and NS-12 Citadel are untested human-operation prototypes awaiting compatibility trials. New source specimen designations and fortitudes are established in the armaments registry only: the selected 30-record historical archive and NKIR remain intact, and no historical incident dates, casualty data or additional neutralisations have been invented. The three new unnamed operators are additional to the pre-existing undisclosed NS-02 operator. Artwork remains pending at `assets/armaments/ns-07.webp` through `ns-12.webp`.
+
+## Site view
+
+Each map incident can open a generated 3D site view (fictional geometry, not a real place): use **Enter site view**, or keep zooming into a single incident dot at maximum map zoom. Code: `site-view.js`; Three.js r160 (MIT) is in `vendor/` and loads only on demand.

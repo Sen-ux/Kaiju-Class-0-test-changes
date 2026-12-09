@@ -71,6 +71,7 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nkir:has(#nk-terrain-on:checked) .nk-land{fill:transparent;stroke:#e8f0ea;stroke-opacity:.45}
 #nkir:has(#nk-terrain-on:checked) .nk-urban{fill-opacity:.35}
 
+/* Site view and zoom-to-enter */
 #nk-site{padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#050b12;color:#f3f0e9;overflow:hidden}
 #nk-site[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .nk-site-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;background:#101112;border-bottom:2px solid #ffc400;font:12px var(--mono,monospace)}
@@ -83,4 +84,3 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 .nk-dive,.nk-site-exit{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:grid;gap:5px;width:min(320px,86%);padding:8px 12px;background:#101112f2;border:1px solid #ffc400;color:#f3f0e9;font:12px var(--mono,monospace);text-align:center;z-index:4}
 .nk-dive[hidden],.nk-site-exit[hidden]{display:none}
 .nk-dive i,.nk-site-exit i{display:block;height:6px;background:#2c3b44}.nk-dive em,.nk-site-exit em{display:block;height:100%;width:0;background:#ffc400}
-#nk-map{transform-box:fill-box}
