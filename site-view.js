@@ -12,8 +12,8 @@ const I={
 };
 const KEYS={KeyW:'f',KeyS:'b',KeyA:'l',KeyD:'r',ArrowUp:'au',ArrowDown:'ad',ArrowLeft:'al',ArrowRight:'ar',KeyQ:'tl',KeyE:'tr',KeyR:'u',KeyF:'dn',ShiftLeft:'run',ShiftRight:'run'};
 const HELP={over:'Drag to orbit · scroll / pinch to zoom · WASD to pan',top:'Drag to rotate · scroll / pinch to zoom · WASD to pan',street:'WASD / arrows move · drag to look · Q/E turn · R/F altitude · Shift fast'};
-const DEFAULT={damage:true,route:true,personnel:true,vehicles:true,fall:true,labels:true,quality:'auto',speed:1};
-let settings={...DEFAULT};try{const s=JSON.parse(localStorage.getItem('kdc.site-view.v3')||'{}');for(const k of ['damage','route','personnel','vehicles','fall','labels'])if(typeof s[k]==='boolean')settings[k]=s[k];if(['auto','balanced','high'].includes(s.quality))settings.quality=s.quality;if(Number.isFinite(s.speed))settings.speed=clamp(s.speed,.5,2);}catch{}
+const DEFAULT={damage:true,route:true,personnel:true,vehicles:true,recovery:false,fall:true,labels:true,quality:'auto',speed:1};
+let settings={...DEFAULT};try{const s=JSON.parse(localStorage.getItem('kdc.site-view.v3')||'{}');for(const k of ['damage','route','personnel','vehicles','recovery','fall','labels'])if(typeof s[k]==='boolean')settings[k]=s[k];if(['auto','balanced','high'].includes(s.quality))settings.quality=s.quality;if(Number.isFinite(s.speed))settings.speed=clamp(s.speed,.5,2);}catch{}
 let dlg,run=null,opener=null,busy=false,serial=0,library,records,previousOverflow='',lastDive=false;
 const button=(value,label,graphic,cls='')=>'<button type="button" class="'+cls+'" data-v="'+value+'" title="'+label+'" aria-label="'+label+'">'+graphic+'<span>'+label+'</span></button>';
 function shell(){
@@ -23,9 +23,9 @@ function shell(){
  '<nav class="sv-views sv-glass" aria-label="Camera mode">'+button('over','Overview',I.over)+button('street','Street',I.street)+button('top','Top-down',I.top)+'</nav>'+
  '<div class="sv-top-actions">'+button('settings','Settings',I.gear,'sv-icon sv-glass')+button('close','Map',I.back,'sv-return sv-glass')+'</div></header>'+
  '<section id="sv-settings" class="sv-settings sv-glass" hidden aria-label="Viewer settings"><div class="sv-panel-title"><strong>View settings</strong>'+button('settings','Close settings',I.close,'sv-icon')+'</div><span class="sv-kicker">ANALYSIS LAYERS</span>'+
- [['damage','Damage zone'],['route','Kaiju route'],['personnel','Individual KDC personnel'],['vehicles','Response vehicles'],['fall','Neutralisation / recovery point'],['labels','Screen-space labels']].map(([key,label])=>'<label class="sv-switch"><span>'+label+'</span><input type="checkbox" data-setting="'+key+'"><i></i></label>').join('')+
+ [['damage','Damage zone'],['route','Kaiju route'],['personnel','Individual KDC personnel'],['vehicles','KDC response vehicles'],['recovery','KES / civilian recovery phase'],['fall','Neutralisation / recovery point'],['labels','Screen-space labels']].map(([key,label])=>'<label class="sv-switch"><span>'+label+'</span><input type="checkbox" data-setting="'+key+'"><i></i></label>').join('')+
  '<span class="sv-kicker">CAMERA & RENDERING</span><label class="sv-option">Render resolution<select data-setting="quality"><option value="auto">Auto</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><label class="sv-option">Movement speed <output id="sv-speed"></output><input type="range" min=".5" max="2" step=".25" data-setting="speed"></label><button type="button" class="sv-text-btn" data-v="defaults">Restore defaults</button></section>'+
- '<section class="sv-hud sv-glass" aria-label="Incident information"><div class="sv-panel-title"><span class="sv-kicker">INCIDENT OVERVIEW</span><button type="button" class="sv-minimize" data-v="info" aria-expanded="true" aria-label="Collapse incident information">−</button></div><div id="sv-info-body"><div id="nk-site-info" aria-live="polite"></div><div id="sv-selection" hidden></div><div class="sv-source-note">Illustrative reconstruction. Personnel, vehicles, damage and kaiju route are modelled, not archived. Exact identities, deployments and neutralisation coordinates are not known.</div></div></section>'+
+ '<section class="sv-hud sv-glass" aria-label="Incident information"><div class="sv-panel-title"><span class="sv-kicker">INCIDENT OVERVIEW</span><button type="button" class="sv-minimize" data-v="info" aria-expanded="true" aria-label="Collapse incident information">−</button></div><div id="sv-info-body"><div id="nk-site-info" aria-live="polite"></div><div id="sv-selection" hidden></div><div class="sv-source-note">Illustrative reconstruction. Personnel, formations, vehicles, damage and kaiju route are modelled, not archived. Recovery shows a separate post-clearance phase, not a simultaneous deployment.</div></div></section>'+
  '<div class="sv-nav sv-glass">'+button('minus','Zoom out',I.minus,'sv-icon')+button('reset','Reset camera',I.reset,'sv-icon')+button('plus','Zoom in',I.plus,'sv-icon')+'</div>'+
  '<div id="nk-site-pad" class="sv-pad sv-glass" hidden aria-label="Touch movement controls"><button type="button" data-hold="f" aria-label="Move forward">↑</button><button type="button" data-hold="l" aria-label="Move left">←</button><button type="button" data-hold="b" aria-label="Move backward">↓</button><button type="button" data-hold="r" aria-label="Move right">→</button></div>'+
  '<div class="sv-help"><span id="sv-compass">N</span><small id="nk-site-help">Loading view…</small></div><div class="nk-site-exit sv-exit-meter sv-glass" role="status" hidden><span>Continue zooming out to return to the map</span><i><em></em></i></div>';
@@ -39,6 +39,7 @@ function shell(){
   if(v==='settings'){const panel=$('sv-settings');panel.hidden=!panel.hidden;dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded',String(!panel.hidden));return;}
   if(v==='info'){const panel=$('sv-info-body');panel.hidden=!panel.hidden;b.textContent=panel.hidden?'+':'−';b.setAttribute('aria-expanded',String(!panel.hidden));b.setAttribute('aria-label',panel.hidden?'Expand incident information':'Collapse incident information');return;}
   if(v==='defaults'){settings={...DEFAULT};selectSettings();save();run?.applySettings();return;}
+  if(v==='recovery'&&run?.recoveryAvailable){settings.recovery=!settings.recovery;selectSettings();save();run.applySettings();return;}
   if(!run)return;
   if(v==='minus')run.zoom(1.18);else if(v==='plus')run.zoom(.85);else if(v==='reset')run.view(run.mode());else if(v==='over'||v==='top'||v==='street')run.view(v);
  });
@@ -54,7 +55,7 @@ function shell(){
  });
  selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=3')]).catch(e=>{library=null;throw e;}));}
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=4')]).catch(e=>{library=null;throw e;}));}
 function stop(){
  if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
  v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
@@ -104,30 +105,39 @@ async function open(id,from,opt={}){
   }
   function resize(){const width=cv.clientWidth,height=cv.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);const aspect=width/height;if(Math.abs(cam.aspect-aspect)>.0001){cam.aspect=aspect;cam.updateProjectionMatrix();refit();}}
   let activeQuality='';
+  function recoveryActive(){return settings.recovery&&S.recovery.available;}
+  function memberVisible(p){return p.kind==='recovery-member'?recoveryActive():settings.personnel&&!recoveryActive();}
   function applySettings(){
-   S.damageLayer.visible=settings.damage;S.routeLayer.visible=settings.route;S.personnelLayer.visible=settings.personnel;S.vehicleLayer.visible=settings.vehicles;for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:settings.personnel;
+   const recovering=recoveryActive();
+   S.damageLayer.visible=settings.damage;S.routeLayer.visible=settings.route;
+   S.personnelLayer.visible=settings.personnel&&!recovering;S.vehicleLayer.visible=settings.vehicles&&!recovering;S.recoveryLayer.visible=recovering;
+   for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:p.kind==='recovery'?recovering:settings.personnel&&!recovering;
+   const phase=$('nk-site-info').querySelector('.sv-phase-btn'),kdc=$('nk-site-info').querySelector('.sv-kdc-phase'),recovery=$('nk-site-info').querySelector('.sv-recovery-phase');
+   if(phase){phase.disabled=!S.recovery.available;phase.setAttribute('aria-pressed',String(recovering));phase.textContent=recovering?'Return to suppression view':S.recovery.available?(S.recovery.isKES?'Show KES recovery':'Show civilian recovery'):'Recovery authority not recorded';}
+   if(kdc)kdc.hidden=recovering;if(recovery)recovery.hidden=!recovering;
+   const control=dlg.querySelector('[data-setting=recovery]');if(control){control.disabled=!S.recovery.available;control.checked=recovering;}
    if(activeQuality!==settings.quality){activeQuality=settings.quality;renderer.setPixelRatio(settings.quality==='balanced'?1:Math.min(window.devicePixelRatio||1,settings.quality==='high'?2:1.5));renderer.shadowMap.enabled=settings.quality!=='balanced';const res=settings.quality==='high'?2048:1024;if(S.sun.shadow.mapSize.x!==res){S.sun.shadow.map?.dispose();S.sun.shadow.map=null;S.sun.shadow.mapSize.set(res,res);}resize();}
    renderer.shadowMap.needsUpdate=true;
-   if(selected&&!(selected.kind==='member'?settings.personnel:selected.object.visible)){selected=null;$('sv-selection').hidden=true;highlight.visible=false;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
+   if(selected&&!((selected.kind==='member'||selected.kind==='recovery-member')?memberVisible(selected):selected.object.visible)){selected=null;$('sv-selection').hidden=true;highlight.visible=false;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
   }
-  const session={off:[],raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set(),view,mode:()=>mode,zoom,leave,applySettings};run=session;
+  const session={off:[],raf:0,renderer,scene:S.scene,held:new Set(),pad:new Set(),view,mode:()=>mode,zoom,leave,applySettings,recoveryAvailable:S.recovery.available};run=session;
   const labels=$('sv-markers'),labelButtons=[];
   const highlight=new T.Mesh(new T.RingGeometry(.64,.86,32),new T.MeshBasicMaterial({color:0xffd166,side:T.DoubleSide,depthTest:false,depthWrite:false}));highlight.rotation.x=-Math.PI/2;highlight.renderOrder=10;highlight.visible=false;S.scene.add(highlight);
   function selectMarker(p){
    if(leaving)return;selected=p;highlight.visible=false;$('sv-selection').hidden=false;
-   $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(p.kind==='fall'?'ILLUSTRATIVE SITE MARKER':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):n(p.count)+' modelled personnel · representative detachment only')+'</span>';
+   $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(p.kind==='fall'?'ILLUSTRATIVE SITE MARKER':p.kind==='recovery'?'POST-CLEARANCE RECOVERY':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):n(p.count)+' modelled personnel · representative detachment only')+'</span>';
    labelButtons.forEach(({p:q,b})=>b.setAttribute('aria-pressed',String(q===p)));
    if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,9,Math.max(9,maxD*.43));go(currentPose());}
   }
   function selectMember(p){
-   if(leaving||!settings.personnel)return;selected=p;highlight.position.set(p.x,p.y+.13,p.z);highlight.visible=true;
+   if(leaving||!memberVisible(p))return;selected=p;highlight.position.set(p.x,p.y+.13,p.z);highlight.visible=true;
    $('sv-selection').hidden=false;$('sv-selection').innerHTML='<div class="sv-selected-tag">MODELLED INDIVIDUAL</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.unit)+'</small><span>'+esc(p.source)+'</span>';
    labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));
    if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,Math.min(16,maxD),Math.min(33,maxD));go(currentPose());}
   }
   for(const p of S.markers){
-   const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='fall'?'sv-marker-fall':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(p.kind==='personnel'?', '+p.count+' illustrative personnel':', illustrative location'));
-   b.innerHTML=(p.kind==='fall'?I.pin:I.person)+'<span><strong>'+esc(p.kind==='fall'?(S.historical?'Recovery point':'Kaiju fall area'):p.name)+'</strong><small>'+(p.kind==='fall'?'Illustrative position':n(p.count)+' modelled personnel')+'</small></span>';
+   const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='fall'?'sv-marker-fall':p.kind==='recovery'?'sv-marker-recovery':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(p.kind!=='fall'?', '+p.count+' illustrative personnel':', illustrative location'));
+   b.innerHTML=(p.kind==='fall'?I.pin:I.person)+'<span><strong>'+esc(p.kind==='fall'?(S.historical?'Recovery point':'Kaiju fall area'):p.name)+'</strong><small>'+(p.kind==='fall'?'Illustrative position':p.kind==='recovery'?n(p.count)+' recovery personnel':n(p.count)+' modelled personnel')+'</small></span>';
    b.addEventListener('click',()=>selectMarker(p));labels.append(b);labelButtons.push({p,b});
   }
   const projected=new T.Vector3(),heading=new T.Vector3(),occupied=[];
@@ -143,11 +153,15 @@ async function open(id,from,opt={}){
   }
   const c=S.counts,total=S.members.length,environment=S.kind.replace(/^./,c=>c.toUpperCase());
   const assetCounts=Object.entries(S.vehicles.reduce((a,v)=>(a[v.kind]=(a[v.kind]||0)+1,a),{}));
+  const recoveryAssets=Object.entries(S.recovery.vehicles.reduce((a,v)=>(a[v.kind]=(a[v.kind]||0)+1,a),{}));
   $('nk-site-title').textContent=r.location;$('sv-site-meta').textContent=r.id+' · '+(r.date||r.year)+' · '+environment+' · '+(r.fortitude==null?'Fortitude unknown':'F '+r.fortitude.toFixed(1));
   $('nk-site-info').innerHTML='<div class="sv-stats"><div><small>FORTITUDE</small><b>'+esc(r.fortitude==null?'—':r.fortitude.toFixed(1))+'</b></div><div><small>NEUTRALISED</small><b>'+esc(r.neutralised_count??'—')+'</b></div><div><small>RESPONSE UNITS</small><b>'+S.positions.length+'</b></div></div>'+
    '<div class="sv-legend"><span><i class="sv-ok"></i>'+c.ok+' intact</span><span><i class="sv-hit"></i>'+c.hit+' damaged</span><span><i class="sv-ruin"></i>'+c.ruin+' collapsed</span></div><small class="sv-muted">Generated structures, not archived building totals.</small>'+
-   '<div class="sv-responders">'+(S.positions.length?'<b>'+n(total)+' modelled personnel</b><small>Each cyan point represents an individual. Select a unit below or click a point at closer zoom.</small>'+S.positions.map(p=>'<button type="button" class="sv-unit-link" data-unit="'+esc(p.id)+'"><span>'+esc(p.name)+'</span><b>'+n(p.count)+'</b></button>').join(''):'<b>Response headcount unavailable</b><small>No recorded division / response unit to reconstruct.</small>')+'</div>'+
+   '<div class="sv-phase"><small>RECONSTRUCTION PHASE</small><button type="button" class="sv-phase-btn" data-v="recovery" aria-pressed="false">'+(S.recovery.available?(S.recovery.isKES?'Show KES recovery':'Show civilian recovery'):'Recovery authority not recorded')+'</button></div>'+
+   '<div class="sv-kdc-phase"><div class="sv-responders">'+(S.positions.length?'<b>'+n(total)+' modelled personnel</b><small>Each cyan figure represents an individual in an illustrative formation. Select a unit or an individual marker.</small>'+S.positions.map(p=>'<button type="button" class="sv-unit-link" data-unit="'+esc(p.id)+'"><span>'+esc(p.name)+'</span><b>'+n(p.count)+'</b></button>').join(''):'<b>Response headcount unavailable</b><small>No recorded division / response unit to reconstruct.</small>')+'</div>'+
    (assetCounts.length?'<div class="sv-assets"><small>MODELLED RESPONSE ASSETS</small>'+assetCounts.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+
+   '</div><div class="sv-recovery-phase" hidden><div class="sv-responders sv-civilian"><b>'+n(S.recovery.members.length)+' modelled recovery personnel</b><small>'+esc(S.recovery.authority||'Not recorded')+' · post-clearance work</small>'+(S.recovery.point?'<button type="button" class="sv-unit-link" data-unit="recovery"><span>Recovery team</span><b>'+n(S.recovery.members.length)+'</b></button>':'')+'</div>'+
+   (recoveryAssets.length?'<div class="sv-assets"><small>MODELLED RECOVERY ASSETS</small>'+recoveryAssets.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+'</div>'+
    (!S.historical?'<div class="sv-route-key"><i></i><small>Amber arrows · modelled kaiju route</small></div>':'')+
    '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
   const hold=k=>session.held.has(k)||session.pad.has(k);
@@ -175,8 +189,8 @@ async function open(id,from,opt={}){
   const on=(target,type,fn,options)=>{target.addEventListener(type,fn,options);session.off.push(()=>target.removeEventListener(type,fn,options));};
   const points=new Map();let gap=0,clickStart=null;
   const ray=new T.Raycaster(),mouse=new T.Vector2();
-  function pickMember(e){if(!settings.personnel||leaving||!S.hitMeshes.length)return;const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return;mouse.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);ray.setFromCamera(mouse,cam);const hit=ray.intersectObjects(S.hitMeshes,false)[0];if(hit){const p=hit.object.userData.members[hit.instanceId];if(p)selectMember(p);}}
-  on($('nk-site-info'),'click',e=>{const id=e.target.closest('[data-unit]')?.dataset.unit,p=S.positions.find(x=>x.id===id);if(p&&settings.personnel)selectMarker(p);});
+  function pickMember(e){const meshes=recoveryActive()?S.recoveryHitMeshes:settings.personnel?S.hitMeshes:[];if(leaving||!meshes.length)return;const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return;mouse.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);ray.setFromCamera(mouse,cam);const hit=ray.intersectObjects(meshes,false)[0];if(hit){const p=hit.object.userData.members[hit.instanceId];if(p)selectMember(p);}}
+  on($('nk-site-info'),'click',e=>{const id=e.target.closest('[data-unit]')?.dataset.unit,p=id==='recovery'?S.recovery.point:S.positions.find(x=>x.id===id);if(p&&p.object.visible)selectMarker(p);});
   on(cv,'pointerdown',e=>{if(leaving)return;points.set(e.pointerId,[e.clientX,e.clientY]);clickStart=points.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;gap=0;cv.setPointerCapture(e.pointerId);cv.classList.add('is-dragging');});
   on(cv,'pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];if(clickStart&&Math.hypot(e.clientX-clickStart.x,e.clientY-clickStart.y)>5)clickStart=null;points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const[a,b]=[...points.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>1&&g>1)zoom(gap/g);gap=g;}else if(points.size===1)look(dx,dy);});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(cv,type,e=>{if(type==='pointerup'&&clickStart?.id===e.pointerId&&points.size===1)pickMember(e);clickStart=null;points.delete(e.pointerId);gap=0;if(!points.size)cv.classList.remove('is-dragging');});

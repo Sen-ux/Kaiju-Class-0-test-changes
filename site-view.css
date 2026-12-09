@@ -113,3 +113,19 @@
 #nk-site .sv-route-key i{display:block;width:22px;flex-shrink:0;height:0;border-top:2px dashed #ffbc69}
 #nk-site .sv-route-key small{font-size:10px;color:#f4d5a6}
 #nk-site .sv-hud{scrollbar-width:thin;scrollbar-color:#65747c transparent}
+
+/* Separate reconstruction phases; civilian recovery uses orange and ivory. */
+#nk-site .sv-phase{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--sv-line)}
+#nk-site .sv-phase>small{font-size:9px;font-weight:650;letter-spacing:.09em;color:var(--sv-muted)}
+#nk-site.site-v3 .sv-phase-btn{padding:9px 12px;border-radius:11px;border:1px solid #e68a4a88;background:#e0753219;color:#ffd2ac;font-size:12px;font-weight:650;text-align:center}
+#nk-site.site-v3 .sv-phase-btn:hover:not(:disabled){background:#e0753238;border-color:#ffa76d}
+#nk-site.site-v3 .sv-phase-btn[aria-pressed=true]{background:#df7335;color:#121b20;border-color:#ffa76d}
+#nk-site.site-v3 .sv-phase-btn:disabled{opacity:.52;cursor:default}
+#nk-site .sv-civilian{background:#e0753215;color:#ffb67e}
+#nk-site.site-v3 .sv-civilian .sv-unit-link{color:#ffdfc5;border-color:#e68a4a40;background:#e0753212}
+#nk-site.site-v3 .sv-civilian .sv-unit-link b{color:#ffb67e}
+#nk-site.site-v3 .sv-civilian .sv-unit-link:hover{background:#e0753238}
+#nk-site.site-v3 .sv-marker-recovery{color:#ffcfac;background:#35271eec;border-color:#ef995caa}
+#nk-site .sv-marker-recovery::after{background:#35271e;border-color:#ef995caa}
+#nk-site .sv-switch:has(input:disabled){opacity:.5;cursor:default}
+#nk-site .sv-switch:has(input[data-setting=recovery]:checked) i{background:#e07532}
