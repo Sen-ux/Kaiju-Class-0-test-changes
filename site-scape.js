@@ -86,13 +86,28 @@ export function scenarioModel(r,context={}){
  return {kind,half,coast,severity,route,width,fall,positions,point,emergence,pattern,wrecks,routeDistance,endpointDistance,observedTime,historical,sea,context,landscape,metro,shoreNearby,northOffset,terrainClass,coastMetres,backgroundCoast,harbour,shoreType,damage:severity>0,structuralDamage:!historical&&severity>=.18&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=1000000||r.residential_damaged>0||r.residential_destroyed>0),collapsePossible:!historical&&severity>=.36&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=100000000||r.residential_destroyed>0),seed:hash(r.id+'|architecture-v3')};
 }
 export function buildSite(T,r,context={}){
- const S=scenarioModel(r,context),R=rng(S.seed),{kind,half,coast,severity,route,width,fall}=S;
- const scene=new T.Scene(),sky=kind==='offshore'?0x7896a6:0x9aaebc;
+ const S=scenarioModel(r,context),{kind,half,coast,severity,route,width,fall}=S;
+ // Dedicated profiles control the local scene independently of the recorded incident.
+ const D={seed:hash(r.id+'|bespoke-scene-v1'),theme:kind==='offshore'?'detection':kind==='industrial'?'factory':kind==='agricultural'?'farm':kind==='woodland'?'woodland':'town',layout:'mixed-blocks',region:'unlocated',title:'Regional reconstruction',description:'Illustrative local environment.',blockX:1,blockZ:1,mainAxis:'x',mainOffset:0,roadFactor:1,openSpace:.14,heightFactor:1,traditionalShare:.45,treeFactor:1,fieldScale:1,reliefScale:1,waterScale:1,atmosphere:'clear daylight',sunAzimuth:2.2,sunHeight:.9,palette:0,detailDensity:.8,...context.design};
+ const R=rng(D.seed),A=rng(hash(r.id+'|local-detail-v1')),siteFeatures=[],siteObstacles=[],landUse=[],animatedWater=[],ambientProps=[];
+ const addFeature=name=>{if(!siteFeatures.includes(name))siteFeatures.push(name);};
+ const atmospheres={'clear daylight':[0x9cb6c6,0xe1efff,0xffebcc,1.6,2.75],'clear cool':[0xa4b9cb,0xddefff,0xfff2df,1.7,2.6],'soft overcast':[0xa9b4be,0xe2e9ef,0xf4f1e8,2.05,1.65],'warm daylight':[0xb7c1bf,0xe5e5d8,0xffd6a6,1.5,2.8],'warm haze':[0xb1bdbd,0xe6edec,0xffe0b2,1.8,2.2],'bright maritime':[0x99b9cd,0xdcefff,0xfff2d5,1.8,2.75],'high haze':[0xb1bbc1,0xe6eef2,0xffe5c9,1.95,2.0]};
+ const atmosphere=atmospheres[D.atmosphere]||atmospheres['clear daylight'],scene=new T.Scene(),sky=atmosphere[0];
  scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.0008);
- const ambient=new T.HemisphereLight(0xdcecff,0x736b5d,1.55),sun=new T.DirectionalLight(0xffedcf,2.7);
- sun.position.set(-95,160,75);sun.castShadow=true;sun.shadow.camera.left=-half*1.6;sun.shadow.camera.right=half*1.6;sun.shadow.camera.top=half*1.6;sun.shadow.camera.bottom=-half*1.6;sun.shadow.camera.near=1;sun.shadow.camera.far=Math.max(550,half*4.2);sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00035;sun.shadow.normalBias=.08;scene.add(ambient,sun,sun.target);
+ const ambient=new T.HemisphereLight(atmosphere[1],0x736b5d,atmosphere[3]),sun=new T.DirectionalLight(atmosphere[2],atmosphere[4]);
+ sun.position.set(Math.cos(D.sunAzimuth)*half*1.65,half*(1.1+D.sunHeight*.8),Math.sin(D.sunAzimuth)*half*1.65);sun.castShadow=true;sun.shadow.camera.left=-half*1.6;sun.shadow.camera.right=half*1.6;sun.shadow.camera.top=half*1.6;sun.shadow.camera.bottom=-half*1.6;sun.shadow.camera.near=1;sun.shadow.camera.far=Math.max(550,half*4.2);sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00035;sun.shadow.normalBias=.08;scene.add(ambient,sun,sun.target);
  const objects=new T.Group(),damageLayer=new T.Group(),routeLayer=new T.Group(),markerLayer=new T.Group(),personnelLayer=new T.Group(),vehicleLayer=new T.Group(),recoveryLayer=new T.Group();scene.add(objects,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer);recoveryLayer.visible=false;
  const palette={asphalt:0x3e484e,street:0x43494c,concrete:0x879294,walk:0x969b97,curb:0xb4b8af,paint:0xd5dbd7,yellow:0xe1b64a,soil:0x766d57,grass:0x637b5b,grass2:0x829171,field:0x929565,water:0x3d778d,foam:0xa6c8ca,window:0x345362,glass:0x5e8596,frame:0xa4b0b2,steel:0x66777e,roof:0x485158,stone:0xaaa99f,ivory:0xd7d4c7,tan:0xb6a18b,brick:0x926f5d,dark:0x5a6c73,white:0xc4cbd0,rubble:0x79756d,broken:0x4e504e,burnt:0x4b4945,trunk:0x716453,leaf:0x4c6b51,leaf2:0x668260,red:0xba6747,blue:0x3f7287,orange:0xc38d47,shadow:0x666e6c,navy:0x3b5567,olive:0x4b5347,uniform:0x3c453d,vest:0x687263,helmet:0x454b43,boots:0x242a2d,visor:0x222f3a,tyre:0x25282b,light:0xe3dbad,amber:0xc3a144,kdcMarker:0x66def0,rail:0x9ca5a7,seal:0x545d61,gravel:0x7c8179,earth:0x6b705c,wood:0x625247,roofTile:0x454c50,rice:0x8caa6b,sand:0xc4b498,soilDark:0x63604d,conifer:0x3e5e4c,conifer2:0x55775c,wet:0x729f9d,kdcPawn:0x55bfc8,kdcEdge:0x254c55,kesPawn:0xe07532,kesEdge:0x78482d,kesIvory:0xf0e8d9,kesOrange:0xdc5918,kesCharcoal:0x313438,kesMarker:0xf0a052};
+ // Regional material variation is subtle; the KDC/KES and fortitude colours remain unchanged.
+ const regionalPalettes=[
+ {stone:0xb7b2a5,ivory:0xe0d9cb,tan:0xbba78e,roof:0x4b535b,grass:0x74845e,leaf:0x4c704e,leaf2:0x70895b},
+ {stone:0xa4aba9,ivory:0xd3d8d1,tan:0xb9afa1,roof:0x424d57,grass:0x607d63,leaf:0x456750,leaf2:0x638b70},
+ {stone:0xb0aca4,ivory:0xe1dfce,tan:0xc3aa8d,roof:0x53504e,grass:0x778658,leaf:0x53734b,leaf2:0x829562},
+ {stone:0xa5b1b3,ivory:0xd1d8d9,tan:0xaaa79d,roof:0x424a52,grass:0x657d5c,leaf:0x496951,leaf2:0x799067}
+ ];
+ Object.assign(palette,regionalPalettes[D.palette%regionalPalettes.length]||regionalPalettes[0]);
+ const month=Number(D.season);if((D.region==='northern'||D.region==='northern-honshu')&&[11,12,1,2,3].includes(month)){palette.grass=0x7b826d;palette.leaf=0x4f6251;palette.leaf2=0x6b7660;}else if([9,10,11].includes(month)&&D.region!=='subtropical'){palette.leaf2=0x8e8d59;}
+ if(S.sea)palette.water=D.region==='subtropical'?0x377f91:D.region==='northern'?0x476d81:0x46798e;
  const G={box:new T.BoxGeometry(1,1,1),cyl:new T.CylinderGeometry(.5,.5,1,14),cone:new T.ConeGeometry(.707,1,9),tree:new T.IcosahedronGeometry(.5,1),rubble:new T.DodecahedronGeometry(.5,0),sphere:new T.SphereGeometry(.5,12,8)};
  const hullShape=new T.Shape();hullShape.moveTo(-.40,-.50);hullShape.lineTo(.40,-.50);hullShape.lineTo(.50,-.28);hullShape.lineTo(.48,.20);hullShape.lineTo(0,.50);hullShape.lineTo(-.48,.20);hullShape.lineTo(-.50,-.28);hullShape.closePath();G.hull=new T.ExtrudeGeometry(hullShape,{depth:1,bevelEnabled:true,bevelThickness:.045,bevelSize:.035,bevelSegments:1,steps:1,curveSegments:1}).rotateX(-Math.PI/2).translate(0,-.5,0);
  const roofShape=new T.Shape();roofShape.moveTo(-.5,-.5);roofShape.lineTo(.5,-.5);roofShape.lineTo(0,.5);roofShape.closePath();G.gable=new T.ExtrudeGeometry(roofShape,{depth:1,bevelEnabled:false,steps:1}).translate(0,0,-.5);
@@ -116,7 +131,7 @@ export function buildSite(T,r,context={}){
  const freshwater=natural||(!S.sea&&kind!=='coastal'&&(lakeHint||riverHint));
  const riverOn=freshwater&&(kind==='agricultural'||riverHint||!lakeHint&&W()<(kind==='woodland'?.74:.62));
  const lakeOn=freshwater&&(lakeHint||(!riverOn&&W()<.75)||(kind==='agricultural'&&W()<.22));
- const side=W()<.5?-1:1,rx=side*half*(.27+W()*.11),amp=half*.12,riverWidth=kind==='agricultural'?8+W()*5:9+W()*7,phase=W()*6.283;
+ const side=W()<.5?-1:1,rx=side*half*(.27+W()*.11),amp=half*.12*D.waterScale,riverWidth=(kind==='agricultural'?8+W()*5:9+W()*7)*D.waterScale,phase=W()*6.283;
  const riverX=z=>rx+amp*Math.sin(z/(half*.77)+phase)+amp*.16*Math.sin(z/(half*.29)-phase);
  const riverHalf=z=>riverWidth*.5*(1+.13*Math.sin(z/(half*.37)+phase)+.07*Math.cos(z/(half*.17)));
  const riverY=z=>.18+.0015*(z+half*2.6);
@@ -132,8 +147,8 @@ export function buildSite(T,r,context={}){
  if(riverOn)waterFeatures.push({id:'river',name:kind==='agricultural'?'River / irrigation source':'River',x:riverX(0),z:0,description:'Illustrative meandering freshwater course and broad natural valley; not surveyed.'});
  if(lakeOn)waterFeatures.push({id:'lake',name:kind==='agricultural'?'Farm reservoir / pond':'Lake / inland water',x:lake.x,z:lake.z,description:'Illustrative irregular freshwater basin; exact shoreline and depth are not recorded.'});
  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
- const ampLocal=mountain?Math.min(49,half*.24):hills?Math.min(27,half*.15):kind==='woodland'?Math.min(17,half*.10):kind==='rural'?5.5:kind==='agricultural'?1.0:0;
- const ampOuter=mountain?Math.min(175,half*.86):hills?Math.min(83,half*.47):kind==='woodland'?Math.min(56,half*.32):kind==='rural'?15:kind==='agricultural'?3:0;
+ const ampLocal=(mountain?Math.min(49,half*.24):hills?Math.min(27,half*.15):kind==='woodland'?Math.min(17,half*.10):kind==='rural'?5.5:kind==='agricultural'?1.0:0)*D.reliefScale;
+ const ampOuter=(mountain?Math.min(175,half*.86):hills?Math.min(83,half*.47):kind==='woodland'?Math.min(56,half*.32):kind==='rural'?15:kind==='agricultural'?3:0)*D.reliefScale;
  // Overlapping broad, irregular ellipsoidal peaks with smooth saddles and foothills.
  const peaks=Array.from({length:9},(_,i)=>{
   const a=i*Math.PI*2/9+(H()-.5)*.72,dist=half*(i%3===0?.85+H()*.34:1.25+H()*.85),rot=H()*Math.PI;
@@ -195,9 +210,9 @@ export function buildSite(T,r,context={}){
  const pick=a=>a[Math.floor(R()*a.length)];
  function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*2.25+4))*energy);}return best;}
  function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*2.8+3))*.94)*noise*Math.min(1,.25+severity*1.25);}
- function tree(x,z,s=1){if(waterAt(x,z,1.2*s)||roadAt(x,z,1.5*s)||reliefTerrain&&slopeAt(x,z)>.85)return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain?R()<.76:R()<.56),stretch=.76+R()*.47;cyl('trunk',x,s*1.55,z,.26*s,3.1*s);if(pine){const layers=3+Math.floor(R()*2),lean=(R()-.5)*.22;for(let j=0;j<layers;j++){const t=j/(layers-1),w=s*(3.4-2.4*t)*(.85+R()*.25);part('cone',R()<.53?'conifer2':'conifer',x+s*lean*j,s*(2.75+t*3.35)*stretch,z+s*lean*.6*j,w, s*(3.15-1.2*t)*stretch,w*(.86+R()*.28),R()*6,lean*.16);}}else{part('tree',pick(['leaf','leaf2']),x,s*3.5*stretch,z,3.7*s,4.35*s*stretch,3.65*s,R()*6);for(let j=0;j<3;j++){const a=R()*6.283;part('tree',pick(['leaf','leaf2']),x+Math.cos(a)*s*1.05,s*(2.85+R()*1.2)*stretch,z+Math.sin(a)*s*1.05,s*(1.8+R()*.9),s*(2.1+R()*.9),s*(2.0+R()*.7),R()*6);}}});}
+ function tree(x,z,s=1){if(waterAt(x,z,1.2*s)||roadAt(x,z,1.5*s)||reliefTerrain&&slopeAt(x,z)>.85)return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&R()<(D.region==='subtropical'?.19:D.region==='northern'?.83:mountain?.76:.56),stretch=.76+R()*.47;cyl('trunk',x,s*1.55,z,.26*s,3.1*s);if(pine){const layers=3+Math.floor(R()*2),lean=(R()-.5)*.22;for(let j=0;j<layers;j++){const t=j/(layers-1),w=s*(3.4-2.4*t)*(.85+R()*.25);part('cone',R()<.53?'conifer2':'conifer',x+s*lean*j,s*(2.75+t*3.35)*stretch,z+s*lean*.6*j,w, s*(3.15-1.2*t)*stretch,w*(.86+R()*.28),R()*6,lean*.16);}}else{part('tree',pick(['leaf','leaf2']),x,s*3.5*stretch,z,3.7*s,4.35*s*stretch,3.65*s,R()*6);for(let j=0;j<3;j++){const a=R()*6.283;part('tree',pick(['leaf','leaf2']),x+Math.cos(a)*s*1.05,s*(2.85+R()*1.2)*stretch,z+Math.sin(a)*s*1.05,s*(1.8+R()*.9),s*(2.1+R()*.9),s*(2.0+R()*.7),R()*6);}}});}
  function lamp(x,z){cyl('steel',x,2.2,z,.17,4.4);box('steel',x+.55,4.3,z,1.3,.12,.2);box('ivory',x+1.05,4.19,z,.45,.12,.32);}
- function car(x,z,ry=0){box(pick(['white','blue','tan','dark','red']),x,.66,z,1.75,1.0,3.8,ry);box('window',x,1.38,z,1.55,.52,1.9,ry);box('dark',x,.24,z,1.83,.38,3.1,ry);}
+ function car(x,z,ry=0){const c=pick(['white','blue','tan','dark','red']),L=3.15+A()*1.5,W=1.42+A()*.46;box(c,x,.68,z,W,.88,L,ry);box('window',x,1.29,z,W*.89,.49,L*.48,ry);box(c,x,1.55,z,W*.86,.11,L*.40,ry);box('dark',x,.22,z,W*1.04,.40,L*.82,ry);}
  function debris(x,z,w,d,n){for(let j=0;j<n;j++){const a=R()*6.283,rr=R()*.8+.2,xx=x+Math.cos(a)*w*rr,zz=z+Math.sin(a)*d*rr,k=pick(['rubble','stone','broken','burnt']),rw=.4+R()*1.7,rh=.35+R()*.9,rd=.4+R()*1.5,ry=R()*6,rz=.25*R();if(waterAt(xx,zz))continue;const yy=natural?walkHeightAt(xx,zz)-elevation+rh*.37:.2+R()*.26;part('rubble',k,xx,yy,zz,rw,rh,rd,ry,rz);}}
  function facades(x,z,w,d,h,type){
   const floors=Math.max(1,Math.floor(h/3.1)),cols=Math.max(1,Math.floor(w/2.9)),sideCols=Math.max(1,Math.floor(d/3.1));
@@ -234,6 +249,10 @@ export function buildSite(T,r,context={}){
    facades(x,z,w,d,hh,type);for(let q=0;q<4;q++){let y=hh+q*Math.min(2.8,rem/5);box('concrete',x+w*.12,y,z+d*.18,w*.58,.22,d*.62,0,(R()-.5)*.14);for(const xx of [-.15,.37])box('steel',x+w*xx,hh+rem*.34,z+d*.40,.24,rem*.68,.24,0,(R()-.5)*.12);}debris(x,z,w*.78,d*.78,10+Math.floor(severity*13));return;}
   counts.ok++;box(base,x,h/2,z,w,h,d);
   facades(x,z,w,d,h,type);
+  // More specific civic, retail and residential frontage, not just identical window strips.
+  if(type==='shop'||type==='civic'){box('glass',x,Math.min(1.7,h*.24),z+d*.5+.14,w*.81,Math.min(2.8,h*.38),.22);box(type==='shop'?'blue':'stone',x,Math.min(h-.3,3.25),z+d*.5+.48,w*.93,.27,.94);for(let j=0;j<4;j++)box('frame',x-w*.36+j*w*.24,1.35,z+d*.5+.27,.12,2.55,.10);}
+  if(type==='apartment'&&h>7){for(let j=0;j<Math.floor(h/3.2);j++){box('frame',x-w*.36,1.7+j*3.2,z+d/2+.45,.12,2.1,.16);box('concrete',x+w*.25,1.0+j*3.2,z+d/2+.52,w*.30,.15,1.05);}}
+  if(!S.historical&&r.year>=1960&&type!=='traditional'&&type!=='warehouse'&&A()<.6){box('steel',x-w*.25,h+.55,z-d*.24,w*.17,.9,d*.15);for(let q=0;q<3;q++)box('dark',x-w*.34+q*w*.085,h+1.04,z-d*.24,.14,.09,d*.13);}
   if(type==='traditional'){
    const roof=pick(['roofTile','seal','roof']);part('gable',roof,x,h+1.02,z,w*1.18,2.15,d*1.18);box(roof,x,h+.17,z,w*1.23,.18,d*1.21);
    for(const a of [-1,1]){box('wood',x+a*w*.40,h*.5,z+d*.5+.09,.16,h,.15);box('wood',x+a*w*.18,h*.5,z+d*.5+.10,.10,h*.9,.12);box('wood',x+a*w*.5,h*.32,z,.12,.18,d*.93);}
@@ -289,39 +308,87 @@ export function buildSite(T,r,context={}){
  if(S.sea&&S.shoreNearby){const edge=S.backgroundCoast;flat('earth',edge-half,0,half*2,half*5,.06);flat('sand',edge-3,0,7,half*5,.08);for(let j=0;j<16;j++)tree(edge-15-R()*25,-half*2+j*half/4,1+R()*.4);}
  const oldEra=context.era==='early'||context.era==='postwar',metro=S.metro&&!oldEra;
  const village=kind==='coastal'&&!harbour&&(S.landscape==='coastal-town'||oldEra);
- const P=kind==='industrial'||harbour?39:metro?28:kind==='residential'?31:village?44:kind==='regional'?44:35,road=metro?9:kind==='industrial'||harbour?8:village?5.2:kind==='regional'?6.2:7;
- const makeLines=()=>{const a=[-half+4];while(a[a.length-1]+P*.85<half-5)a.push(a[a.length-1]+P*(.77+R()*.46));if(half-a[a.length-1]>P*.57)a.push(half-3);return a;};
- let xLines=[],zLines=[];
- if(built){
-  xLines=makeLines();zLines=makeLines();
-  for(const x of xLines){if(x>=coast-8)continue;flat('asphalt',x,0,road,half*2,.06);flat('walk',x-road*.65,0,1.7,half*2,.12);flat('walk',x+road*.65,0,1.7,half*2,.12);
-   for(let z=-half+5;z<half;z+=10){flat('paint',x,z,.14,3.8,.095);if(zLines.every(a=>Math.abs(a-z)>5))lamp(x+road*.63,z);}}
-  for(const z of zLines){const east=Math.min(coast-(kind==='coastal'?8:0),half);flat('asphalt',(east-half)/2,z,east+half,road,.07);for(let u=-half+5;u<east;u+=10)flat('paint',u,z,3.8,.14,.095);
-   for(const x of xLines){if(x>=east-4)continue;for(let j=0;j<4;j++)flat('paint',x-2.8+j*1.8,z+road*.64,.65,2.2,.13);}}
-  for(let i=1;i<xLines.length;i++)for(let j=1;j<zLines.length;j++){
-   const x=(xLines[i]+xLines[i-1])/2,z=(zLines[j]+zLines[j-1])/2,bw=xLines[i]-xLines[i-1]-road-4,bd=zLines[j]-zLines[j-1]-road-4;if(bw<7||bd<7||x+bw/2>=coast-7)continue;
-   const park=R()<(metro?.055:village?(oldEra?.53:.31):kind==='regional'?.30:kind==='residential'?.21:.09);
-   if(park){flat('grass',x,z,bw,bd,.14);for(let q=0;q<(metro?3:6);q++)tree(x+(R()-.5)*bw*.76,z+(R()-.5)*bd*.76,.75+R()*.5);flat('walk',x,z,1.8,bd,.15);continue;}
-   const factory=kind==='industrial'||harbour&&R()<.77;
-   if(factory){
-    const variant=R();if(variant<.25&&bw>18&&bd>17){building(x-bw*.23,z-bd*.20,bw*.40,bd*.44,5+R()*9,'apartment');building(x+bw*.22,z+bd*.20,bw*.45,bd*.45,4+R()*5,'warehouse');}
-    else{building(x,z,bw*(.57+R()*.35),bd*(.60+R()*.30),4+R()*8,'warehouse');if(bw>18&&R()<.35){cyl('steel',x-bw*.43,2.0,z-bd*.36,3,4);cyl('roof',x-bw*.43,4.15,z-bd*.36,3.1,.3);}}
-   }else if(metro||kind==='urban'){
-    const centre=metro&&R()<.72,commercial=/commercial|railway|mixed-use|service corridor/.test((r.location||'').toLowerCase());
-    if(centre&&bw>10&&bd>10){
-     const h=oldEra?8+R()*12:metro?18+Math.pow(R(),1.55)*(commercial?65:43):10+R()*24;
-     building(x,z,bw*(.65+R()*.25),bd*(.65+R()*.25),h,commercial||R()<.55?'tower':'apartment');
-    }else if(bw>15&&bd>14){
-     for(const side of [-1,1])building(x+side*bw*.25,z,bw*.39,bd*.72,oldEra?5+R()*5:6+R()*(metro?20:11),R()<.5?'apartment':'house');
-    }else building(x,z,bw*.78,bd*.78,oldEra?4+R()*6:7+R()*14,'apartment');
-   }else{
-    const n=village&&oldEra?1:bw>17&&bd>16?2:1;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const dx=(a-(n-1)/2)*bw/n,dz=(b-(n-1)/2)*bd/n;if(kind==='regional'&&R()<.22){tree(x+dx,z+dz,.8+R()*.5);continue;}
-     const traditional=oldEra||kind==='regional'||S.landscape==='coastal-town'||R()<.34;const ww=village&&oldEra?6+R()*5:bw/n*(.67+R()*.12),dd=village&&oldEra?6+R()*4:bd/n*(.63+R()*.17);building(x+dx,z+dz,ww,dd,traditional?3.2+R()*2.8:4+R()*4,traditional?'traditional':'house');}
-   }
-   if(R()<.27)car(xLines[i]-road*.25,z,0);
+ const industrial=kind==='industrial'||harbour,commercial=['commercial','mixed','civic'].includes(D.theme),freight=['freight','warehouse','logistics','recovery'].includes(D.theme);
+ const P=industrial?39:metro?28:kind==='residential'?31:village?44:kind==='regional'?44:35,road=(metro?9:industrial?8:village?5.2:kind==='regional'?6.2:7)*D.roadFactor;
+ const districtEast=Math.min(coast-(kind==='coastal'?8:0),half);
+ function makeLines(lo,hi,factor,main){
+  if(hi-lo<16)return [lo+3,hi-3];
+  const a=[lo+4],spacing=P*factor*(D.layout==='compact'?.84:D.layout==='large-parcels'?1.14:1);
+  while(a.at(-1)+spacing*.76<hi-6){const step=spacing*(.72+R()*.55);if(a.at(-1)+step>=hi-5)break;a.push(a.at(-1)+step);}
+  if(hi-a.at(-1)>spacing*.50)a.push(hi-4);
+  if(a.length<2)a.push(hi-4);
+  const target=lo+(hi-lo)*(.5+D.mainOffset*.35);
+  let mainIndex=a.length>2?1:0;for(let i=1;i<a.length-1;i++)if(Math.abs(a[i]-target)<Math.abs(a[mainIndex]-target))mainIndex=i;
+  return a.map((value,i)=>({value,width:road*(i===mainIndex&&main?(D.layout==='avenue'||D.layout==='service-spine'?1.6:1.34):.78+R()*.37)}));
+ }
+ let xLines=[],zLines=[],streetGrid=[];
+ function obstacle(x,z,w,d){siteObstacles.push({x,z,w,d});}
+ function roomDetail(k,x,z,w,d){
+  if(k==='plaza'||k==='garden'){
+   flat(k==='garden'?'grass':'walk',x,z,w*.94,d*.93,.145);
+   if(k==='plaza'){for(let j=0;j<4;j++)flat('stone',x-w*.32+j*w*.21,z,w*.012,d*.90,.19);if(!oldEra&&w>12&&d>12){cyl('stone',x,.28,z,Math.min(w,d)*.24,.48);cyl('water',x,.56,z,Math.min(w,d)*.20,.08);obstacle(x,z,Math.min(w,d)*.25,Math.min(w,d)*.25);}}
+   for(let j=0;j<Math.max(2,Math.floor((w+d)/9));j++){const a=A()*6.283,xx=x+Math.cos(a)*w*.36,zz=z+Math.sin(a)*d*.36;tree(xx,zz,.54+A()*.42);}
+   addFeature(k==='garden'?'Landscaped courtyards':'Neighbourhood public spaces');return;
   }
-  // Background urban fabric continues beyond the main site, rather than ending at a blank grid.
-  if(metro||kind==='urban'){for(let i=0;i<38;i++){const a=R()*6.283,d=half*(1.05+R()*.9),x=Math.cos(a)*d,z=Math.sin(a)*d;if(x>coast-12||S.shoreNearby&&kind!=='coastal'&&x>S.backgroundCoast-12)continue;const h=metro?12+R()*48:5+R()*17,w=9+R()*16,dd=9+R()*18;box(pick(['concrete','stone','dark','ivory']),x,h/2,z,w,h,dd);box('roof',x,h+.2,z,w*1.025,.4,dd*1.025);}}
+  if(k==='parking'||k==='loading'){
+   flat('asphalt',x,z,w*.94,d*.91,.12);
+   const slots=Math.max(1,Math.floor(w*.82/2.8));for(let j=0;j<slots;j++){const xx=x-w*.41+(j+.5)*w*.82/slots;flat('paint',xx,z+d*.27,.10,Math.min(4.7,d*.26),.16);if(!oldEra&&A()<.34&&d>12){car(xx,z+d*.23);obstacle(xx,z+d*.23,2,4.7);}}
+   if(k==='loading'&&r.year>=1960){for(let j=0;j<Math.min(5,Math.floor(d/3.4));j++){const zz=z-d*.34+j*3.25,ww=Math.min(6,w*.30),xx=x-w*.22;box(['blue','red','steel','olive'][Math.floor(A()*4)],xx,1.27,zz,ww,2.45,2.44);for(let i=0;i<4;i++)box('frame',xx-ww*.38+i*ww*.25,1.27,zz+1.23,.09,2.2,.06);obstacle(xx,zz,ww,2.5);}}
+   addFeature(k==='loading'?'Freight loading and service yards':'Parking and service courts');return;
+  }
+  if(k==='rail'){
+   const len=w*.90,trackCount=d>16?2:1;
+   flat('gravel',x,z,w*.96,d*.92,.10);
+   for(let t=0;t<trackCount;t++){const zz=z+(t-(trackCount-1)/2)*3.8;for(const side of [-1,1])box('steel',x,.26,zz+side*.72,len,.12,.12);for(let j=0;j<Math.floor(len/.9);j++)box('wood',x-len*.5+j*.9,.13,zz,.19,.13,1.98);}
+   const pz=z+d*.31;box('concrete',x,.52,pz,len,.95,Math.min(2.8,d*.19));for(const dx of [-.33,.33])box('steel',x+dx*len,2.12,pz,.19,2.4,.19);box('roof',x,3.43,pz,len*.68,.22,Math.min(3.5,d*.22));obstacle(x,pz,len,Math.min(3.6,d*.23));addFeature('Railway tracks and platform structures');return;
+  }
+ }
+ if(built){
+  const X=makeLines(-half,districtEast,D.blockX,D.mainAxis==='z'),Z=makeLines(-half,half,D.blockZ,D.mainAxis==='x');xLines=X.map(a=>a.value);zLines=Z.map(a=>a.value);streetGrid=[X,Z];
+  for(const a of X){const x=a.value,w=a.width;flat('asphalt',x,0,w,half*2,.06);flat('walk',x-w*.5-.68,0,1.3,half*2,.12);flat('walk',x+w*.5+.68,0,1.3,half*2,.12);
+   for(let z=-half+5;z<half;z+=10){if(Z.every(q=>Math.abs(q.value-z)>q.width*.58)){if(w>=6&&!oldEra)flat('paint',x,z,.14,3.8,.095);if(!oldEra||A()<.35)lamp(x+w*.5+.74,z);}}
+  }
+  for(const a of Z){const z=a.value,w=a.width;flat('asphalt',(districtEast-half)/2,z,districtEast+half,w,.07);for(let u=-half+5;u<districtEast;u+=10)if(X.every(q=>Math.abs(q.value-u)>q.width*.55)&&w>=6&&!oldEra)flat('paint',u,z,3.8,.14,.095);
+   for(const q of X){if(q.value>=districtEast-4||oldEra)continue;for(let j=0;j<4;j++)flat('paint',q.value-2.4+j*1.6,z+w*.57,.56,1.85,.13);}}
+  const lots=[];
+  for(let i=1;i<X.length;i++)for(let j=1;j<Z.length;j++){
+   const l=X[i-1].value+X[i-1].width/2+1.7,rr=X[i].value-X[i].width/2-1.7,b=Z[j-1].value+Z[j-1].width/2+1.7,t=Z[j].value-Z[j].width/2-1.7,w=rr-l,d=t-b,x=(l+rr)/2,z=(b+t)/2;if(w<7||d<7||x+w/2>coast-7)continue;lots.push({x,z,w,d,i,j});
+  }
+  // Assign distinct functional parcels to the recorded locality, then vary the surrounding fabric.
+  const landmark=lots.filter(q=>q.w>12&&q.d>12).sort((a,b)=>(b.w*b.d-a.w*a.d)*.08+Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[0];
+  for(const q of lots){
+   const {x,z,w:bw,d:bd,i,j}=q;let usage='';
+   if(q===landmark&&D.theme==='rail')usage='rail';
+   else if(q===landmark&&freight)usage='loading';
+   else if(q===landmark&&['commercial','civic','junction'].includes(D.theme))usage='plaza';
+   else if(q===landmark&&D.layout==='courtyard')usage='garden';
+   const chance=R(),open=D.openSpace+(village?.12:kind==='residential'?.08:metro?-.055:0)+(D.layout==='garden-blocks'?.11:0);
+   if(!usage&&S.historical&&chance<.63){usage='garden';}else if(!usage&&chance<open){usage=industrial?freight&&A()<.58?'loading':'parking':A()<.48?'plaza':'garden';}
+   if(usage){roomDetail(usage,x,z,bw,bd);landUse.push({x,z,w:bw,d:bd,usage});continue;}
+   if(industrial||['freight','warehouse','logistics','factory','recovery','quarry'].includes(D.theme)&&kind!=='residential'){
+    const split=bw>23&&bd>19&&(D.layout==='offset-compounds'||R()<.38);
+    if(split){building(x-bw*.23,z-bd*.19,bw*.40,bd*.44,4+R()*8,'warehouse');building(x+bw*.23,z+bd*.20,bw*.41,bd*.44,oldEra?3.5+R()*4:5+R()*9,R()<.62?'warehouse':'civic');}
+    else {const long=D.layout==='large-parcels'?.9:.74;building(x,z,bw*(long*.83+R()*.12),bd*(.62+R()*.22),Math.max(4, (4+R()*9)*D.heightFactor),'warehouse');}
+    usage='industry';addFeature('Varied industrial building footprints');
+   }else if(metro||kind==='urban'){
+    const high=metro&&!oldEra&&R()<(commercial?.66:.44);
+    if(high){building(x,z,bw*(.66+R()*.22),bd*(.67+R()*.20),Math.max(9,(15+Math.pow(R(),1.5)*(commercial?55:35))*D.heightFactor),commercial||R()<.48?'tower':'apartment');usage='high-rise';}
+    else if(bw>15&&bd>13){const splitX=(i+j+D.seed)%2===0;for(const side of [-1,1])building(x+(splitX?side*bw*.245:0),z+(splitX?0:side*bd*.245),bw*(splitX?.40:.76),bd*(splitX?.76:.40),(oldEra?3.8+R()*4:5.4+R()*(commercial?14:8))*D.heightFactor,commercial&&R()<.52?'shop':D.theme==='civic'&&R()<.45?'civic':R()<.52?'apartment':'house');usage='mixed-density';}
+    else{building(x,z,bw*.78,bd*.77,(oldEra?4+R()*5:6+R()*14)*D.heightFactor,commercial?'shop':'apartment');usage='small-block';}
+    addFeature('Mixed-height urban architecture');
+   }else{
+    const nx=!S.historical&&bw>18?2:1,nz=!S.historical&&bd>18?2:1;
+    for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const dx=(a-(nx-1)/2)*bw/nx,dz=(b-(nz-1)/2)*bd/nz;if(R()<(kind==='regional'?.24:.10)){tree(x+dx,z+dz,.7+R()*.45);continue;}
+     const traditional=oldEra||village||R()<D.traditionalShare,ww=bw/nx*(.60+R()*.16),dd=bd/nz*(.59+R()*.18);building(x+dx,z+dz,ww,dd,(traditional?3.1+R()*2.1:3.7+R()*3.6)*D.heightFactor,traditional?'traditional':D.theme==='junction'&&R()<.24?'shop':'house');}
+    usage='housing';addFeature('Mixed housing and traditional roof forms');
+   }
+   landUse.push({x,z,w:bw,d:bd,usage});
+  }
+  addFeature(D.mainAxis==='x'?'East–west local street emphasis':'North–south local street emphasis');
+  // Extend surrounding urban development with irregular outer neighbourhoods.
+  const backdrop=S.historical?8:metro?78:kind==='urban'?52:kind==='industrial'?38:26;
+  for(let i=0;i<backdrop;i++){const a=R()*6.283,d=half*(1.10+R()*.88),x=Math.cos(a)*d,z=Math.sin(a)*d;if(x>coast-12||S.shoreNearby&&kind!=='coastal'&&x>S.backgroundCoast-12)continue;
+   const h=metro?8+R()*45:industrial?4+R()*10:oldEra?3+R()*4:3+R()*11,w=6+R()*16,dd=7+R()*17;if(i%5===0&&!industrial){tree(x,z,.9+R());continue;}box(pick(['concrete','stone','dark','ivory']),x,h/2,z,w,h,dd);if(oldEra||kind==='residential'&&R()<.52)part('gable','roof',x,h+.9,z,w*1.08,1.9,dd*1.09);else box('roof',x,h+.2,z,w*1.025,.4,dd*1.025);}
  }
  // Continuous, gently curving road ribbons and actual supported bridge decks.
  function surfaceMesh(name,material,positions,indices,parent=objects){
@@ -393,30 +460,74 @@ export function buildSite(T,r,context={}){
    const roadZ=x=>crossZ+Math.sin(x/(half*.90)+hillSeed)*half*.07;
    makeRoad('z',roadX,roadWidth,highland?-half*.86:-half,highland?half*.86:half);makeRoad('x',roadZ,roadWidth,-limit,limit);
   }
-  const cells=Math.max(3,Math.floor(half/36));
+  if(D.theme==='rail'&&roadPlans.length){
+   // A separate short illustrative rail corridor following a generated valley contour.
+   const base=roadPlans[0],axis=base.axis,min=base.min,max=base.max,offset=9+6*A();
+   const curve=t=>{const f=clamp((t-min)/(max-min)*(base.points.length-1),0,base.points.length-1),j=Math.min(base.points.length-2,Math.floor(f)),a=base.points[j],b=base.points[j+1],u=f-j;return (axis==='z'?a.x+(b.x-a.x)*u:a.z+(b.z-a.z)*u)+offset;};
+   makeRoad(axis,curve,3.6,min,max);const rail=roadPlans.at(-1);rail.rail=true;
+   for(const side of [-1,1])strip(rail.points,side*.70-.055,side*.70+.055,.11,.11,'Illustrative railway rail',mat('steel'));
+   for(let j=0;j<rail.points.length;j++){const p=rail.points[j];box('wood',p.x,p.y+.055,p.z,2.1,.10,.19,Math.atan2(p.nx,p.nz)+Math.PI/2);}
+   addFeature('Terrain-following railway corridor');
+  }
+  const cellSize=36*D.fieldScale,cells=Math.max(3,Math.floor(half/cellSize));
   for(let i=-cells;i<cells;i++)for(let j=-cells;j<cells;j++){
-   const x=i*36+18+(R()-.5)*7,z=j*36+18+(R()-.5)*7;
+   const x=(i+.5)*cellSize+(R()-.5)*cellSize*.22,z=(j+.5)*cellSize+(R()-.5)*cellSize*.22;
    if(kind==='agricultural'){
     if(roadAt(x,z,9))continue;
-    const ww=22+R()*7,dd=21+R()*8;if(!plotDry(x,z,ww,dd,2))continue;flat(pick(['rice','field','soil','grass2']),x,z,ww,dd,.10);for(let k=0;k<9;k++)flat('soilDark',x-ww*.43+k*ww*.86/8,z,.22,dd*.93,.15);if(R()<.27){flat('wet',x,z,ww*.85,dd*.85,.115);for(const a of [-1,1])flat('soilDark',x+a*ww*.46,z,ww*.07,dd,.19);}
-    if(R()<.23)building(x+ww*.40,z-dd*.35,6+R()*4,6+R()*3,3.5+R()*2,'traditional');
+    const ww=cellSize*(.54+R()*.23),dd=cellSize*(.52+R()*.24);if(!plotDry(x,z,ww,dd,2)||roadAt(x,z,Math.max(ww,dd)*.45))continue;const crop=pick(['rice','field','soil','grass2']),rotation=A()<.5?0:Math.PI/2;flat(crop,x,z,ww,dd,.10);const rows=Math.max(4,Math.floor(ww/(1.9+A()*1.4)));for(let k=0;k<rows;k++){if(rotation)flat('soilDark',x,z-dd*.43+k*dd*.86/(rows-1),ww*.92,.19,.15);else flat('soilDark',x-ww*.43+k*ww*.86/(rows-1),z,.19,dd*.92,.15);}if(R()<(D.theme==='irrigation'?.44:.23)){flat('wet',x,z,ww*.85,dd*.85,.115);for(const a of [-1,1])flat('soilDark',x+a*ww*.46,z,ww*.07,dd,.19);}landUse.push({x,z,w:ww,d:dd,usage:'cultivated plot'});addFeature('Varied cultivated field mosaic');
+    if(R()<(D.theme==='storage'?.43:.19)){const storage=D.theme==='storage'&&R()<.65;building(x+ww*.40,z-dd*.35,6+R()*4,6+R()*3,3.5+R()*2,storage?'warehouse':'traditional');if(storage)addFeature('Agricultural storage buildings');}
    }else{
     const house=kind==='rural'&&R()<.46||kind==='woodland'&&R()<.045;
     if(house&&!roadAt(x,z,8))building(x,z,6+R()*5,6+R()*4,3.5+R()*2,'traditional');
-    const density=kind==='woodland'?12:5;
+    const density=Math.round((kind==='woodland'?12:5)*D.treeFactor);
     for(let k=0;k<density;k++){const a=x+(R()-.5)*30,b=z+(R()-.5)*30;if(roadAt(a,b,2)||Math.hypot(a-fall.x,b-fall.z)<6||footprints.some(f=>Math.abs(a-f.x)<f.w/2+1&&Math.abs(b-f.z)<f.d/2+1))continue;if(impact(a,b)<.48)tree(a,b,.75+R()*.9);else onGround(a,b,()=>debris(a,b,2,2,2));}
    }
   }
-  for(let i=0;i<(kind==='woodland'?220:65);i++){const a=R()*6.283,d=half*(1.02+R()*1.1),x=Math.cos(a)*d,z=Math.sin(a)*d;tree(x,z,.8+R()*1.1);}
+  for(let i=0;i<Math.round((kind==='woodland'?220:65)*D.treeFactor);i++){const a=R()*6.283,d=half*(1.02+R()*1.1),x=Math.cos(a)*d,z=Math.sin(a)*d;tree(x,z,.8+R()*1.1);}
   if(reliefTerrain){const N=rng(hash(r.id+'|groundcover-v1'));for(let i=0;i<Math.ceil(half*2.6);i++){const x=(N()-.5)*half*3.6,z=(N()-.5)*half*3.6;if(waterAt(x,z,1.3)||roadAt(x,z,2.5)||footprints.some(b=>Math.abs(x-b.x)<b.w/2+1&&Math.abs(z-b.z)<b.d/2+1)||Math.hypot(x-fall.x,z-fall.z)<7)continue;const slope=slopeAt(x,z),size=.4+N()*1.65,y=heightAt(x,z);if(slope>.34||N()<.20)part('rubble',N()<.65?'stone':'rubble',x,y+size*.22,z,size,size*.60,size*(.6+N()*.8),N()*6);else if(slope<.6)part('tree',N()<.6?'leaf2':'leaf',x,y+size*.26,z,size*1.4,size*.65,size*1.22,N()*6);}}
  }
 
- if(kind==='coastal'&&harbour){box('concrete',coast-2,.35,0,4,.7,half*2);for(let i=0;i<3;i++){const z=-64+i*55;box('concrete',coast+9,.3,z,18,.6,8);for(const dx of [3,15])for(const dz of [-3,3])cyl('steel',coast+dx,.9,z+dz,.65,1.8);}}
+ if(kind==='coastal'&&harbour){box('concrete',coast-2,.35,0,4,.7,half*2);const piers=2+Math.floor(A()*4);for(let i=0;i<piers;i++){const z=-half*.72+(i+.5)*half*1.44/piers,p=9+A()*13,w=5+A()*5;box('concrete',coast+p/2,.3,z,p,.6,w);for(const dx of [2,p-2])for(const dz of [-w*.35,w*.35])cyl('steel',coast+dx,.9,z+dz,.65,1.8);}addFeature('Distinct waterfront quay and pier forms');}
+ if(natural){
+  if(reliefTerrain)addFeature('Regional hills, valleys and irregular forest stands');
+  if(bridges.length)addFeature('Terrain-following bridges and road approaches');
+
+ }
+ // Distinct low-cost animated surface glints are aesthetic, not recorded historical weather.
+ if(S.sea||kind==='coastal'||riverOn||lakeOn){
+  const p=[],ix=[],N=S.sea?96:kind==='coastal'?55:32,weatherSeed=rng(hash(r.id+'|surface-glints'));
+  for(let j=0;j<N;j++){let x,z,y;if(S.sea){x=(weatherSeed()-.5)*half*3.7;z=(weatherSeed()-.5)*half*3.7;if(S.shoreNearby&&x<S.backgroundCoast+3)continue;y=.055;}else if(kind==='coastal'){x=coast+4+weatherSeed()*half*1.4;z=(weatherSeed()-.5)*half*3.4;y=.055;}else if(riverOn){z=(weatherSeed()-.5)*half*2.2;x=riverX(z)+(weatherSeed()-.5)*riverHalf(z)*1.2;y=riverY(z)+.025;}else{x=lake.x+(weatherSeed()-.5)*lake.rx;z=lake.z+(weatherSeed()-.5)*lake.rz;y=lakeY+.025;}
+   const w=1.2+weatherSeed()*(S.sea?10:3.8),d=.07+weatherSeed()*.13,k=p.length/3;p.push(x-w/2,y,z-d,x+w/2,y,z-d,x-w/2,y,z+d,x+w/2,y,z+d);ix.push(k,k+2,k+1,k+1,k+2,k+3);}
+  const material=new T.MeshBasicMaterial({color:0xe0f3ef,transparent:true,opacity:.25,depthWrite:false,side:T.DoubleSide}),mesh=surfaceMesh('Ambient water surface glints',material,p,ix);if(mesh)animatedWater.push({material,phase:A()*6.283});addFeature('Modelled water surface variation');
+ }
+ function animateEnvironment(time){for(const w of animatedWater)w.material.opacity=.20+.09*Math.sin(time*.67+w.phase);for(const p of ambientProps)p.object.rotation.y=p.angle+Math.sin(time*.8+p.phase)*.12;}
+
+ // Small civilian environmental details give scale in street view. These are generic props, not new archive facts.
+ if(!S.sea){
+  const dry=(x,z,w,d)=>Math.abs(x)<half-8&&Math.abs(z)<half-8&&x+w/2<coast-8&&!waterAt(x,z,Math.max(w,d)*.5+1)&&!roadAt(x,z,Math.max(w,d)*.5+1)&&!footprints.some(b=>Math.abs(x-b.x)<(b.w+w)/2+1&&Math.abs(z-b.z)<(b.d+d)/2+1)&&!siteObstacles.some(b=>Math.abs(x-b.x)<(b.w+w)/2+1&&Math.abs(z-b.z)<(b.d+d)/2+1)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<Math.max(w,d)*.5+t.r+.6)&&(!reliefTerrain||slopeAt(x,z)<.13);
+  const details=landUse.filter(p=>['garden','plaza','parking','loading','cultivated plot'].includes(p.usage));
+  const utility=['freight','logistics','warehouse','factory','storage','recovery','quarry'].includes(D.theme);
+  let builtDetails=0;
+  // Small generic street furniture in available public spaces; no active traffic or extra responders.
+  for(const q of details){if(builtDetails>Math.min(36,Math.round(half/4)))break;const x=q.x+q.w*.30,z=q.z-q.d*.29;
+   if(!dry(x,z,2.6,1.7)||q.usage==='cultivated plot')continue;
+   if(q.usage==='garden'||q.usage==='plaza'){onGround(x,z,()=>{box('wood',x,.56,z,1.95,.16,.65);box('wood',x,.98,z-.29,1.95,.42,.13);for(const dx of [-.65,.65])box('steel',x+dx,.28,z,.11,.56,.48);});obstacle(x,z,2.1,1.1);builtDetails++;}
+   else if(utility&&q.w>15&&q.d>13){onGround(x,z,()=>{cyl('steel',x,1.4,z,2.1,2.8);cyl('stone',x,2.87,z,2.2,.18);for(let j=0;j<4;j++)box('steel',x+.98, .25+j*.64,z,.12,.09,.42);});obstacle(x,z,2.4,2.4);builtDetails++;}
+  }
+  if(builtDetails)addFeature(utility?'Civilian service-yard fixtures':'Public-space and neighbourhood details');
+  // One or two simple moving civilian banners, kept in clear public parcels. No invented emergency activity.
+  if(r.year>=1960&&!S.historical&&built){const props=details.filter(q=>q.usage==='garden'||q.usage==='plaza');for(const q of props.slice(0,2)){
+   const x=q.x-q.w*.29,z=q.z+q.d*.28;if(!dry(x,z,1.0,1.0))continue;const y=heightAt(x,z),angle=A()*6.283;
+   cyl('steel',x,y+2.4,z,.09,4.8);const group=new T.Group();group.position.set(x,y+4.10,z);group.rotation.y=angle;
+   const banner=new T.Mesh(new T.PlaneGeometry(1.1,.56,3,1),new T.MeshStandardMaterial({color:palette.ivory,roughness:1,side:T.DoubleSide}));banner.position.x=.58;group.add(banner);objects.add(group);ambientProps.push({object:group,angle,phase:A()*6.283});obstacle(x,z,.22,.22);}
+   if(ambientProps.length)addFeature('Subtle ambient environmental motion');}
+  if(D.theme==='forestry'&&natural){let n=0;for(let i=0;i<90&&n<3;i++){const x=(A()-.5)*half*1.5,z=(A()-.5)*half*1.5;if(!dry(x,z,5,3))continue;onGround(x,z,()=>{for(let j=0;j<5;j++)part('cyl','wood',x,.27+j%2*.38,z+(j-2)*.40,.36,3.8,.36,0,Math.PI/2);});obstacle(x,z,4,2.5);n++;}if(n)addFeature('Illustrative forestry materials');}
+ }
  // Damage geometry: visibly broken streets and rubble, not a uniform colour filter.
  if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?Math.min(24,8+Math.round(width*.35)):2);j++){const t=R(),localWidth=a.width+(b.width-a.width)*t,x=a.x+(b.x-a.x)*t+(R()-.5)*localWidth,z=a.z+(b.z-a.z)*t+(R()-.5)*localWidth;if(x>coast||waterAt(x,z,1))continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*3,2+severity*3,2+Math.floor(severity*5)));}}}
  // Illustrative response assets share the incident seed but are independent of architecture.
  const Q=rng(hash(r.id+'|response-v4')),reserved=[],occupied=[];
- const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!waterAt(x,z,margin+1)&&(!reliefTerrain||slopeAt(x,z)<(margin>3?.18:.58))&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
+ const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!waterAt(x,z,margin+1)&&(!reliefTerrain||slopeAt(x,z)<(margin>3?.18:.58))&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!siteObstacles.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
  const free=(x,z,margin=1.1)=>openGround(x,z,margin)&&!reserved.some(b=>Math.hypot(x-b.x,z-b.z)<b.rad+margin)&&!occupied.some(b=>Math.hypot(x-b.x,z-b.z)<margin);
  function locate(x,z,margin,max=half*2){if(free(x,z,margin))return {x,z};for(let rad=2;rad<=max;rad+=2){const steps=Math.max(16,Math.ceil(rad*1.9));for(let j=0;j<steps;j++){const a=(j+.25)*Math.PI*2/steps,xx=x+Math.cos(a)*rad,zz=z+Math.sin(a)*rad;if(free(xx,zz,margin))return{x:xx,z:zz};}}return null;}
  // A single low-poly asset is assembled from beveled and curved reusable primitives.
@@ -697,7 +808,7 @@ export function buildSite(T,r,context={}){
  const heights=[];for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++)heights.push(heightAt(i*half/5,j*half/5));
  const reliefRange=Math.max(...heights)-Math.min(...heights);
  let streetStart=null;if(natural){const p=roadPlans.flatMap(a=>a.points).filter(p=>!p.wet&&!p.bridge).sort((a,b)=>Math.hypot(a.x-fall.x,a.z-fall.z-28)-Math.hypot(b.x-fall.x,b.z-fall.z-28))[0];if(p)streetStart=[p.x,p.z];}
- return {...S,reliefRange,streetStart,walkHeightAt,roadPlans,bridges,slopeAt,wreckCount:wreckMarkers.length,heightAt,waterAt,waterFeatures,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
+ return {...S,design:D,siteFeatures,landUse,streetGrid,ambientMotion:animatedWater.length+ambientProps.length,animateEnvironment,reliefRange,streetStart,walkHeightAt,roadPlans,bridges,slopeAt,wreckCount:wreckMarkers.length,heightAt,waterAt,waterFeatures,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
 }
 
 // Keep the orbit distance unchanged; steep terrain can constrain its viewing angle.

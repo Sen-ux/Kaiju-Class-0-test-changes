@@ -160,3 +160,8 @@
 #nk-site .sv-marker-facility::after{background:#343124;border-color:#e2bf72aa}
 #nk-site .sv-marker-facility small{color:#e8d7b2}
 #nk-site .sv-switch:has(input:disabled){opacity:.46;cursor:default}
+
+/* Individual reconstruction design context. */
+#nk-site .sv-local-design{border-left:2px solid #a2c5d5;background:#9abccc0b}
+#nk-site .sv-scene-features{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+#nk-site .sv-scene-features span{font-size:9px;line-height:1.35;background:#8eafbf16;border:1px solid #8eafbf2b;border-radius:4px;padding:3px 5px;color:#d1e3e9}
