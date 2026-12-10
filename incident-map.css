@@ -115,3 +115,19 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nkir .nk-field-preview span{display:grid;gap:3px}
 #nkir .nk-field-preview strong{font-size:12px;font-weight:700;color:#c9edc0}
 #nkir .nk-field-preview small{font-size:11px;color:#aebeb0;line-height:1.5}
+
+/* Unified threat-class markers and matching fortitude rail. */
+#nkir .nk-grad{background:none;isolation:isolate}
+#nkir .nk-grad::before{content:"";position:absolute;inset:0 auto 0 0;width:12px;border-radius:7px;background:linear-gradient(to top,var(--nk-f-minor,#9db1bb) 0% 30%,var(--nk-f-standard,#ffc400) 30% 50%,var(--nk-f-greater,#eea45f) 50% 70%,var(--nk-f-disaster,#eb7839) 70% 80%,var(--nk-f-catastrophe,#e36368) 80% 90%,var(--nk-f-calamity,#c3a6f5) 90% 100%);box-shadow:0 0 0 1px #ffffff22}
+#nkir .nk-grad span{left:19px;border-bottom:1px solid #ffffff2b;padding-bottom:2px;line-height:1.2;font-weight:500}
+#nkir .nk-grad span:nth-child(1){color:var(--nk-f-minor,#9db1bb)}
+#nkir .nk-grad span:nth-child(2){color:var(--nk-f-standard,#ffc400)}
+#nkir .nk-grad span:nth-child(3){color:var(--nk-f-greater,#eea45f)}
+#nkir .nk-grad span:nth-child(4){color:var(--nk-f-disaster,#eb7839)}
+#nkir .nk-grad span:nth-child(5){color:var(--nk-f-catastrophe,#e36368)}
+#nkir .nk-grad span:nth-child(6),#nkir .nk-grad span:nth-child(7){color:var(--nk-f-calamity,#c3a6f5)}
+#nkir .nk-incident-pin{transition:filter .16s ease}
+#nkir .nk-incident-pin:hover,#nkir .nk-incident-pin:focus-visible{filter:drop-shadow(0 0 5px var(--pin,#fff)) brightness(1.13)}
+#nkir .nk-incident-pin:hover .nk-core,#nkir .nk-incident-pin:focus-visible .nk-core{stroke:#fff;stroke-width:1.4}
+#nkir .nk-incident-pin:hover .nk-pin-ring,#nkir .nk-incident-pin:focus-visible .nk-pin-ring,#nkir .nk-pin-selected .nk-pin-ring{stroke-width:2.4}
+@media(prefers-reduced-motion:reduce){#nkir .nk-incident-pin{transition:none}}

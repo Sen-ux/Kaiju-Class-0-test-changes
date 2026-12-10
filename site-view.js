@@ -55,7 +55,7 @@ function shell(){
  });
  selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=6'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}}))]).catch(e=>{library=null;throw e;}));}
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=7'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}}))]).catch(e=>{library=null;throw e;}));}
 function stop(){
  if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
  v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
@@ -166,7 +166,7 @@ async function open(id,from,opt={}){
    (assetCounts.length?'<div class="sv-assets"><small>MODELLED RESPONSE ASSETS</small>'+assetCounts.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+
    '</div><div class="sv-recovery-phase" hidden><div class="sv-responders sv-civilian"><b>'+n(S.recovery.members.length)+' modelled recovery personnel</b><small>'+esc(S.recovery.authority||'Not recorded')+' · post-clearance work</small>'+(S.recovery.point?'<button type="button" class="sv-unit-link" data-unit="recovery"><span>Recovery team</span><b>'+n(S.recovery.members.length)+'</b></button>':'')+'</div>'+
    (recoveryAssets.length?'<div class="sv-assets"><small>MODELLED RECOVERY ASSETS</small>'+recoveryAssets.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+'</div>'+
-   (!S.historical?'<div class="sv-route-key"><i></i><small>Amber arrows · modelled emergence to neutralisation</small></div>':'')+
+   (!S.historical?'<div class="sv-route-key"><i></i><small>Amber arrows · modelled emergence to neutralisation</small></div><div class="sv-route-summary"><small>ILLUSTRATIVE MOVEMENT</small><b>'+n(Math.round(S.routeDistance))+' m along route</b><span>'+n(Math.round(S.endpointDistance))+' m between emergence and neutralisation</span><span>Recorded initial response: '+(S.observedTime?Math.floor(r.response_seconds/60)+'m '+Math.round(r.response_seconds%60)+'s':'Not recorded')+'</span><div class="sv-route-actions"><button type="button" data-route-focus="emergence">Emergence</button><button type="button" data-route-focus="midpoint">Along route</button><button type="button" data-route-focus="fall">Neutralisation</button></div><small>Scene distances are illustrative, not measured archival tracks.</small></div>':'')+
    (S.wreckCount?'<div class="sv-geo-context"><b>'+n(S.wreckCount)+' illustrative submerged vessel'+(S.wreckCount===1?'':'s')+'</b><span>Maritime damage prop only; sinking not confirmed by the archive.</span></div>':'')+
    '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
   const hold=k=>session.held.has(k)||session.pad.has(k);
@@ -196,7 +196,11 @@ async function open(id,from,opt={}){
   const points=new Map();let gap=0,clickStart=null;
   const ray=new T.Raycaster(),mouse=new T.Vector2();
   function pickMember(e){const meshes=recoveryActive()?S.recoveryHitMeshes:settings.personnel?S.hitMeshes:[];if(leaving||!meshes.length)return;const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return;mouse.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);ray.setFromCamera(mouse,cam);const hit=ray.intersectObjects(meshes,false)[0];if(hit){const p=hit.object.userData.members[hit.instanceId];if(p)selectMember(p);}}
-  on($('nk-site-info'),'click',e=>{const id=e.target.closest('[data-unit]')?.dataset.unit,p=id==='recovery'?S.recovery.point:S.positions.find(x=>x.id===id);if(p&&p.object.visible)selectMarker(p);});
+  on($('nk-site-info'),'click',e=>{const focus=e.target.closest('[data-route-focus]')?.dataset.routeFocus;if(focus&&!leaving){
+    const target=focus==='emergence'?S.route[0]:focus==='fall'?S.fall:S.route[Math.floor(S.route.length/2)];
+    if(mode==='street')view('over',false);
+    o.tx=target.x;o.tz=target.z;o.dist=clamp(o.dist,12,maxD);go(currentPose());return;
+   }const id=e.target.closest('[data-unit]')?.dataset.unit,p=id==='recovery'?S.recovery.point:S.positions.find(x=>x.id===id);if(p&&p.object.visible)selectMarker(p);});
   on(cv,'pointerdown',e=>{if(leaving)return;points.set(e.pointerId,[e.clientX,e.clientY]);clickStart=points.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;gap=0;cv.setPointerCapture(e.pointerId);cv.classList.add('is-dragging');});
   on(cv,'pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];if(clickStart&&Math.hypot(e.clientX-clickStart.x,e.clientY-clickStart.y)>5)clickStart=null;points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const[a,b]=[...points.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap>1&&g>1)zoom(gap/g);gap=g;}else if(points.size===1)look(dx,dy);});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(cv,type,e=>{if(type==='pointerup'&&clickStart?.id===e.pointerId&&points.size===1)pickMember(e);clickStart=null;points.delete(e.pointerId);gap=0;if(!points.size)cv.classList.remove('is-dragging');});

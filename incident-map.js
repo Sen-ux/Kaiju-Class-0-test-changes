@@ -20,6 +20,7 @@
   view.cy=bounded(view.cy,terrainBounds[1],terrainBounds[3],hh);
  }
  const colours={Minor:'#9db1bb',Standard:'#ffc400',Greater:'#eea45f',Disaster:'#eb7839',Catastrophe:'#e36368',Calamity:'#c3a6f5',Unknown:'#a9a9a9'};
+ for(const [key,value] of Object.entries(colours))root.style.setProperty('--nk-f-'+key.toLowerCase(),value);
  const palette=[[0,[30,60,118]],[.18,[55,119,189]],[.37,[58,176,151]],[.60,[242,213,75]],[.80,[243,130,43]],[1,[234,60,49]]];
  let records=[],fieldReports=[],bases=[],geo=null,paths='',shown=[],mode='density',view=null,fit=null,heatURL='',heatExtent=null,clusters=new Map(),loaded=false,loading=false,selected=null,raf=0,drag=null,skipClick=false,dimensions={w:760,h:600};
  let group=[],spider=null,rev=0,drawn='',lastScale=0;
@@ -43,7 +44,7 @@
  function screen(p){return [(p[0]-view.cx)*view.scale+dimensions.w/2,(p[1]-view.cy)*view.scale+dimensions.h/2];}
  function visible(p,margin=15){return p[0]>-margin&&p[1]>-margin&&p[0]<dimensions.w+margin&&p[1]<dimensions.h+margin;}
  function syncFortitudeScale(){
-  const rail=$('nk-fortitude-scale'),hidden=mode!=='fortitude';
+  const rail=$('nk-fortitude-scale'),hidden=mode==='density'&&!$('nk-dots').checked&&!$('nk-recruits').checked;
   if(rail.hidden===hidden)return;
   const atNational=!view||!fit||view.scale<=fit.scale*1.02;
   rail.hidden=hidden;
@@ -96,11 +97,20 @@
   // General geographic labels use real sea locations; hide at close zoom to avoid label noise.
   if(scale<fit.scale*2.5){for(const [name,loc] of [['SEA OF JAPAN',[134.9,38.5]],['PACIFIC OCEAN',[143.6,31.9]],['EAST CHINA SEA',[125.6,29.2]]]){const p=at(loc);out+='<text x="'+p[0]+'" y="'+p[1]+'" text-anchor="middle" fill="#90aab9" font-family="Arial,sans-serif" font-size="10" letter-spacing="1.2" opacity=".74" pointer-events="none">'+name+'</text>';}}
   const markers=mode!=='density'||$('nk-dots').checked,marks=[];
+  // Shared fortitude colours in every mode. Other metric modes change size, not the threat colour.
   const dot=(r,x,y)=>{
     const money=mode==='cost',metric=money?r.direct_destruction_jpy_2038:r.displaced,isMetric=money||mode==='displaced';
-    const rr=isMetric?(metric==null?5:Math.min(12,3+Math.log10(metric+1)*(money?.75:2))):mode==='fortitude'?3+(r.fortitude??0)*.65:5.5;
-    const fill=isMetric?(metric==null?'none':money?'#ffc400':'#4da6ff'):mode==='fortitude'?colours[cls(r.fortitude)]:'#2ff3ff';
-    return '<g class="nk-map-action" role="button" tabindex="0" data-nkir-id="'+h(r.id)+'" aria-label="'+h(r.id+' '+r.location)+'"><circle cx="'+x+'" cy="'+y+'" r="17" fill="transparent"/>'+(r.preview?'<circle cx="'+x+'" cy="'+y+'" r="12" fill="none" stroke="#b7e5ad" stroke-width="2.5" stroke-dasharray="3 2"/>':r.archive_id?'<circle cx="'+x+'" cy="'+y+'" r="12" fill="none" stroke="#ff5fd2" stroke-width="2.5"/>':'')+'<circle cx="'+x+'" cy="'+y+'" r="'+(rr+3)+'" fill="#02070c" fill-opacity=".8"/><circle class="nk-core" cx="'+x+'" cy="'+y+'" r="'+rr+'" fill="'+fill+'" stroke="'+(isMetric&&metric==null?'#8ecbff':'#fff')+'" stroke-width="'+(selected===r.id?3.5:1.5)+'"/><title>'+h(r.location+' • '+r.id)+'</title></g>';
+    const colour=colours[cls(r.fortitude)],known=Number.isFinite(r.fortitude),unknownMetric=isMetric&&metric==null;
+    const rr=isMetric?(unknownMetric?6:Math.min(11,4.2+Math.log10(metric+1)*(money?.60:1.6))):5.2+(known?r.fortitude*.32:0);
+    const outer=rr+3.7,sel=selected===r.id,tag=(r.preview?'Optional field preview · ':r.archive_id?'Linked specimen record · ':'');
+    return '<g class="nk-map-action nk-incident-pin'+(sel?' nk-pin-selected':'')+'" role="button" tabindex="0" data-nkir-id="'+h(r.id)+'" aria-label="'+h(r.location+' · '+tag+cls(r.fortitude)+(known?' F'+r.fortitude.toFixed(1):' · unknown fortitude'))+'" style="--pin:'+colour+'"><circle cx="'+x+'" cy="'+y+'" r="'+Math.max(18,outer+7)+'" fill="transparent"/>'+
+     '<circle cx="'+x+'" cy="'+y+'" r="'+(outer+3)+'" fill="'+colour+'" fill-opacity=".12" pointer-events="none"/>'+
+     '<circle class="nk-pin-ring" cx="'+x+'" cy="'+y+'" r="'+outer+'" fill="#0c1821" fill-opacity=".94" stroke="'+colour+'" stroke-width="1.4"/>'+
+     '<circle class="nk-core" cx="'+x+'" cy="'+y+'" r="'+rr+'" fill="'+(known&&!unknownMetric?colour:'#0c1821')+'" stroke="'+colour+'" stroke-width="'+(known&&!unknownMetric?'.7':'1.7')+'"/>'+
+     (known&&!unknownMetric?'<circle cx="'+(x-rr*.25)+'" cy="'+(y-rr*.27)+'" r="'+Math.max(.8,rr*.18)+'" fill="#fff" fill-opacity=".6" pointer-events="none"/>':'<path d="M'+(x-2.5)+' '+y+'h5" stroke="'+colour+'" stroke-width="1.3" pointer-events="none"/>')+
+     (r.preview||r.archive_id?'<circle cx="'+x+'" cy="'+y+'" r="'+(outer+5.2)+'" fill="none" stroke="'+(r.preview?'#b7e5ad':'#ff5fd2')+'" stroke-width="1.5" stroke-dasharray="'+(r.preview?'3 3':'7 3')+'" pointer-events="none"/>':'')+
+     (sel?'<circle class="nk-pin-focus" cx="'+x+'" cy="'+y+'" r="'+(outer+8)+'" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="3 3" pointer-events="none"/>':'')+
+     '<title>'+h(tag+r.location+' · '+cls(r.fortitude)+(known?' F'+r.fortitude.toFixed(1):'')+(isMetric?(unknownMetric?' · metric unrecorded':' · '+(money?'Damage '+yen(metric):'Displaced '+number(metric))):''))+'</title></g>';
   };
   clusters.clear();lastMarks=marks;
   if(markers||$('nk-recruits').checked){
@@ -110,8 +120,8 @@
    for(const {p:[x,y],g} of marks){
     if(g.length===1){out+=dot(g[0].r,x,y);continue;}
     const id=g[0].r.id;clusters.set(id,g);
-    const colour=mode==='fortitude'?colours[cls(Math.max(...g.map(o=>o.r.fortitude??0)))]:'#ffc400';
-    out+='<g class="nk-map-action nk-cluster" role="button" tabindex="0" data-cluster="'+h(id)+'" aria-label="'+g.length+' incidents; open group"><circle cx="'+x+'" cy="'+y+'" r="'+(Math.min(19,10+Math.log2(g.length)*2)+4)+'" fill="'+colour+'" fill-opacity=".28"/><circle cx="'+x+'" cy="'+y+'" r="'+Math.min(19,10+Math.log2(g.length)*2)+'" fill="#02070c" stroke="'+colour+'" stroke-width="3.5"/><text x="'+x+'" y="'+(y+4)+'" fill="#fff" text-anchor="middle" font-size="12" font-weight="700">'+g.length+'</text></g>';
+    const known=g.map(o=>o.r.fortitude).filter(Number.isFinite),peak=known.length?Math.max(...known):null,colour=colours[cls(peak)],rad=Math.min(20,10.5+Math.log2(g.length)*1.9),preview=g.some(o=>o.r.preview);
+    out+='<g class="nk-map-action nk-cluster nk-incident-pin" role="button" tabindex="0" data-cluster="'+h(id)+'" aria-label="'+h(g.length+' incidents; highest '+cls(peak)+(peak==null?'':' F'+peak.toFixed(1))+'; open group')+'" style="--pin:'+colour+'"><circle cx="'+x+'" cy="'+y+'" r="'+(rad+8)+'" fill="transparent"/><circle cx="'+x+'" cy="'+y+'" r="'+(rad+5)+'" fill="'+colour+'" fill-opacity=".14"/><circle class="nk-pin-ring" cx="'+x+'" cy="'+y+'" r="'+rad+'" fill="#101c27" stroke="'+colour+'" stroke-width="1.7"/><circle cx="'+x+'" cy="'+y+'" r="'+(rad-3.4)+'" fill="'+colour+'" fill-opacity=".15"/>'+(preview?'<circle cx="'+x+'" cy="'+y+'" r="'+(rad+3)+'" fill="none" stroke="#b7e5ad" stroke-width="1.4" stroke-dasharray="3 3"/>':'')+'<text x="'+x+'" y="'+(y+4)+'" fill="#f5f7f8" text-anchor="middle" font-size="12" font-weight="700" pointer-events="none">'+g.length+'</text><title>'+h(g.length+' incidents · highest '+cls(peak)+(peak==null?'':' F'+peak.toFixed(1)))+'</title></g>';
     if(spider===id){
      let ring=34,i=0,left=g.length,legs='',dots='';
      while(left){const n=Math.min(left,Math.floor(2*Math.PI*ring/28));
@@ -236,7 +246,7 @@
    $('nk-prefecture').insertAdjacentHTML('beforeend',[...new Set((geo?.features||[]).map(f=>f.properties.shapeName).concat(records.map(r=>r.prefecture).filter(Boolean)))].sort().map(v=>option(v)).join(''));
    $('nk-division').insertAdjacentHTML('beforeend',bases.map(b=>option(b.division_id,b.division_id+' / '+b.name)).join(''));
    $('nk-base-list').innerHTML=bases.map(b=>'<button type="button" data-base="'+h(b.division_id)+'"><span class="nk-base-num">'+h(b.division_id)+'</span><span><strong>'+h(b.name)+'</strong><small>'+h(b.area)+'</small></span><span aria-hidden="true">↗</span></button>').join('');
-   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;mapSize();view={...fit};update();
+   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;syncFortitudeScale();mapSize();view={...fit};update();
    if(typeof ResizeObserver==='function'){new ResizeObserver(()=>{if(!wrap.clientWidth)return;const old=fit?.scale;fit=null;mapSize();if(!view)view={...fit};else if(old&&view.scale<=old*1.02)view={...fit};requestDraw();}).observe(wrap);}
    else window.addEventListener('resize',()=>{fit=null;mapSize();requestDraw();});
   }catch(e){loading=false;$('nk-loading').textContent='Incident register unavailable. Other world records remain accessible. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';retry.addEventListener('click',start);$('nk-loading').append(retry);console.error('NKIR',e);}
@@ -252,7 +262,8 @@
  $('nk-to-slider').addEventListener('input',()=>sliderInput('to'));
  ['nk-search','nk-from','nk-to','nk-class','nk-environment','nk-prefecture','nk-division','nk-impact','nk-cost','nk-type'].forEach(id=>$(id).addEventListener(id==='nk-search'?'input':'change',()=>{if(id==='nk-search'){clearTimeout(update.t);update.t=setTimeout(update,160);return;}if(id==='nk-from'||id==='nk-to')$('nk-period').value='custom';update();}));
  ['nk-dots','nk-bases','nk-coverage'].forEach(id=>$(id).addEventListener('change',draw));
- $('nk-recruits').addEventListener('change',update);
+ $('nk-recruits').addEventListener('change',()=>{syncFortitudeScale();update();});
+ $('nk-dots').addEventListener('change',()=>{syncFortitudeScale();draw();});
  $('nk-reset').addEventListener('click',()=>{$('nk-filter-form').reset();mode='density';root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));syncFortitudeScale();update();resetView();});
  map.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:view.cx,cy:view.cy,moved:false};skipClick=false;});
  map.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)>5){drag.moved=true;map.setPointerCapture(e.pointerId);map.classList.add('nk-dragging');}if(drag.moved){view.cx=drag.cx-dx/view.scale;view.cy=drag.cy-dy/view.scale;clampView();drag.cx=view.cx;drag.cy=view.cy;drag.x=e.clientX;drag.y=e.clientY;requestDraw();}});
