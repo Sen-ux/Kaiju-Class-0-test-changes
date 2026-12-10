@@ -199,6 +199,48 @@ function setGroupExpanded(group,open){if(isFiltering())filterGroupState[group]=o
 function updateGroupControls(){const toggles=[...$('#person-list').querySelectorAll('.personnel-toggle')];$('#person-expand').disabled=!toggles.some(b=>b.getAttribute('aria-expanded')==='false');$('#person-collapse').disabled=!toggles.some(b=>b.getAttribute('aria-expanded')==='true');}
 // Animate the outer panel, keeping card padding, borders and natural height intact.
 const groupAnimations=new WeakMap();
+const accordionTiming=Object.freeze({open:280,close:220,easing:'cubic-bezier(.22,.61,.36,1)'});
+let personnelMotionReference=null;
+// Measure the existing three-member squad layout at the current responsive width.
+// The hidden, inert probe is removed synchronously before the browser paints.
+function personnelReferenceHeight(){
+ const page=$('#personnel'),width=$('#armaments').getBoundingClientRect().width;
+ if(!page||!(width>0)||!data?.characters)return 0;
+ if(personnelMotionReference?.width===width&&personnelMotionReference.viewport===window.innerWidth)return personnelMotionReference.height;
+ const members=data.characters.filter(r=>r.group==='Vanguard');
+ if(!members.length)return 0;
+ const probe=document.createElement('section'),oldStyle=page.getAttribute('style');
+ probe.className='personnel-group';
+ probe.setAttribute('aria-hidden','true');probe.inert=true;
+ probe.innerHTML='<div class="personnel-group-panel"><div class="personnel-group-content"><div class="cards">'+members.map(personCard).join('')+'</div></div></div>';
+ let height=0;
+ try{
+  if(page.hidden){
+   page.style.setProperty('display','block','important');
+   page.style.setProperty('position','fixed','important');
+   page.style.setProperty('inset','0 auto auto 0','important');
+   page.style.setProperty('width',width+'px','important');
+   page.style.setProperty('visibility','hidden','important');
+   page.style.setProperty('pointer-events','none','important');
+   page.style.setProperty('animation','none','important');
+   page.style.setProperty('transform','none','important');
+  }
+  probe.style.cssText='position:absolute;left:0;top:0;width:100%;visibility:hidden;pointer-events:none;box-sizing:border-box';
+  page.appendChild(probe);
+  height=probe.querySelector('.personnel-group-panel').getBoundingClientRect().height;
+ }finally{
+  probe.remove();
+  if(oldStyle===null)page.removeAttribute('style');else page.setAttribute('style',oldStyle);
+ }
+ if(height>0)personnelMotionReference={width,viewport:window.innerWidth,height};
+ return height;
+}
+// Equal duration is not equal movement speed when the panels have different heights.
+// Preserve Personnel's original timing; match Armaments to its normal squad travel rate.
+function accordionDuration(standard,open,start,end,reference){
+ const base=open?accordionTiming.open:accordionTiming.close;
+ return standard&&reference>0?Math.max(1,base*Math.abs(end-start)/reference):base;
+}
 function applyGroupExpansion(button,open){
 const group=button.dataset.group,target=document.getElementById(button.getAttribute('aria-controls')),standard=button.classList.contains('standard-family-header');if(!target||button.getAttribute('aria-expanded')===String(open))return;
 const start=target.hidden?0:target.getBoundingClientRect().height,opacity=target.hidden?.78:Number(getComputedStyle(target).opacity);
@@ -210,7 +252,8 @@ const finish=()=>{target.hidden=!open;target.classList.remove('is-sliding');};
 if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||typeof target.animate!=='function'){finish();return;}
 target.hidden=false;target.classList.add('is-sliding');const end=open?target.getBoundingClientRect().height:0;
 if(Math.abs(start-end)<1){finish();return;}
-const animation=target.animate([{height:start+'px',opacity},{height:end+'px',opacity:open?1:.78}],{duration:open?280:220,easing:'cubic-bezier(.22,.61,.36,1)',fill:'both'});
+const duration=accordionDuration(standard,open,start,end,standard?personnelReferenceHeight():0);
+const animation=target.animate([{height:start+'px',opacity},{height:end+'px',opacity:open?1:.78}],{duration,easing:accordionTiming.easing,fill:'both'});
 groupAnimations.set(target,animation);
 animation.onfinish=()=>{if(groupAnimations.get(target)!==animation)return;groupAnimations.delete(target);finish();animation.cancel();};
 }
