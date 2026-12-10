@@ -21,7 +21,24 @@ export function scenarioModel(r,context={}){
  const sea=kind==='offshore',angle=R()*Math.PI*2;
  const fall={x:sea?(R()-.5)*35:kind==='coastal'?(r.before_landfall===true?Math.min(half-15,coast+27):coast-12-R()*18):(R()-.5)*64,z:(R()-.5)*70};
  const len=18+f*26+severity*78,width=1.2+severity*17;
- const route=Array.from({length:6},(_,i)=>{const t=1-i/5,bend=Math.sin(t*Math.PI)*(8+severity*10);return{x:clamp(fall.x+Math.cos(angle)*len*t-Math.sin(angle)*bend,-half+8,half-8),z:clamp(fall.z+Math.sin(angle)*len*t+Math.cos(angle)*bend,-half+8,half-8)};});
+ const P=rng(hash(r.id+'|route-v7')),morph=(r.morphology||'').toLowerCase(),count=5+Math.floor(P()*5);
+ const pattern=sea?'marine':kind==='coastal'?'shore':/burrow|parasite cluster/.test(morph)?'burrow':/agile|sensory|small|parasite/.test(morph)?'irregular':/heavy|colossal/.test(morph)?'broad':'curving';
+ const turn=pattern==='irregular'||pattern==='burrow'?1:pattern==='broad'?.36:.70,side=P()<.5?-1:1;
+ const route=[{...fall,width:width*.83,energy:.8}];let direction=angle;
+ for(let j=1;j<count;j++){
+  const last=route[route.length-1],step=len/(count-1)*(.65+P()*.7);
+  direction+=((P()-.5)*1.45+side*Math.sin(j*1.8)*.40)*turn;
+  const wet=sea||kind==='coastal'&&r.before_landfall===true;
+  const minX=wet&&kind==='coastal'?coast+3:-half+9,maxX=kind==='coastal'&&!wet?coast-3:half-9;
+  const x=clamp(last.x+Math.cos(direction)*step,minX,maxX),z=clamp(last.z+Math.sin(direction)*step,-half+9,half-9);
+  if(Math.hypot(x-last.x,z-last.z)<1.5){direction+=Math.PI*.62;continue;}
+  route.push({x,z,width:width*(.55+P()*.8),energy:.35+P()*.65});
+ }
+ if(route.length<2){route.push({x:clamp(fall.x-8,-half+9,half-9),z:clamp(fall.z+8,-half+9,half-9),width,energy:.6});}
+ route.reverse();
+ if(kind==='coastal'&&r.before_landfall!==true&&P()<.48){const a=route[0];route.unshift({x:Math.min(half-9,coast+12+P()*17),z:clamp(a.z+(P()-.5)*28,-half+9,half-9),width:width*.8,energy:.6},{x:coast,z:a.z,width:width*.9,energy:.7});}
+ const emergence={...route[0],id:'emergence',kind:'emergence',name:sea?'Initial detection area':'Kaiju emergence area',source:'Modelled initial detection / emergence position; exact route not recorded'};
+ const wrecks=sea&&!historical&&r.direct_destruction_jpy_2038>=1000000&&/vessel|maritime/.test((r.infrastructure_summary||'').toLowerCase())&&r.fortitude>=4?Math.min(2,r.fortitude>=6&&P()>.5?2:1):0;
  const divisions=[...new Set((r.responding_divisions||[]).map(String))].filter(id=>DIV[id]);
  let units=divisions.map(id=>({name:'DIV '+id+' · '+DIV[id],source:'Recorded responding division'}));
  if(!units.length&&!historical){const org=(r.responding_organisations||[]).find(s=>/KDC|military|defen[cs]e|suppression/i.test(s));if(org)units=[{name:org,source:'Recorded response organisation; division unspecified'}];}
@@ -29,7 +46,7 @@ export function scenarioModel(r,context={}){
   const count=Math.round((8+f*34+severity*18+R()*10)/4)*4;
   return {...u,x:kind==='coastal'&&r.before_landfall!==true?Math.min(x,coast-12):x,z,count,id:'unit-'+i,kind:'personnel'};});
  const point={id:'epicentre',kind:'fall',x:fall.x,z:fall.z,name:r.outcome==='neutralised'?'Kaiju neutralisation area':'Evidence recovery location',source:'Illustrative position; exact coordinates not recorded',count:finite(r.neutralised_count)?r.neutralised_count:null};
- return {kind,half,coast,severity,route,width,fall,positions,point,historical,sea,context,landscape,metro,shoreNearby,northOffset,damage:severity>0,structuralDamage:!historical&&severity>=.18&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=1000000||r.residential_damaged>0||r.residential_destroyed>0),collapsePossible:!historical&&severity>=.36&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=100000000||r.residential_destroyed>0),seed:hash(r.id+'|architecture-v3')};
+ return {kind,half,coast,severity,route,width,fall,positions,point,emergence,pattern,wrecks,historical,sea,context,landscape,metro,shoreNearby,northOffset,damage:severity>0,structuralDamage:!historical&&severity>=.18&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=1000000||r.residential_damaged>0||r.residential_destroyed>0),collapsePossible:!historical&&severity>=.36&&(r.direct_destruction_jpy_2038==null||r.direct_destruction_jpy_2038>=100000000||r.residential_destroyed>0),seed:hash(r.id+'|architecture-v3')};
 }
 export function buildSite(T,r,context={}){
  const S=scenarioModel(r,context),R=rng(S.seed),{kind,half,coast,severity,route,width,fall}=S;
@@ -68,8 +85,8 @@ export function buildSite(T,r,context={}){
  }
  function onGround(x,z,fn){const old=elevation;elevation=heightAt(x,z);try{return fn();}finally{elevation=old;}}
  const pick=a=>a[Math.floor(R()*a.length)];
- function distToTrack(x,z){let best=Infinity;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-a.x-dx*t,z-a.z-dz*t));}return best;}
- function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),track=distToTrack(x,z),noise=.88+R()*.36;return Math.max(0,1-Math.min(track/(width*2.6+4),core/(width*3.2+4)))*noise*Math.min(1,.25+severity*1.25);}
+ function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*2.6+4))*energy);}return best;}
+ function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*2.8+3))*.85)*noise*Math.min(1,.25+severity*1.25);}
  function tree(x,z,s=1){trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain||R()<.55);cyl('trunk',x,s*1.6,z,.30*s,3.2*s);if(pine){for(let j=0;j<3;j++)part('cone',j===1?'conifer2':'conifer',x,s*(3.2+j*1.05),z,s*(3.5-j*.8),s*(3.1-j*.4),s*(3.5-j*.8),R()*6);}else{part('tree',pick(['leaf','leaf2']),x,s*3.55,z,3.8*s,4.4*s,3.8*s,R()*6);part('tree','leaf2',x+.7*s,s*3,z-.6*s,2.8*s,2.6*s,2.8*s);}});}
  function lamp(x,z){cyl('steel',x,2.2,z,.17,4.4);box('steel',x+.55,4.3,z,1.3,.12,.2);box('ivory',x+1.05,4.19,z,.45,.12,.32);}
  function car(x,z,ry=0){box(pick(['white','blue','tan','dark','red']),x,.66,z,1.75,1.0,3.8,ry);box('window',x,1.38,z,1.55,.52,1.9,ry);box('dark',x,.24,z,1.83,.38,3.1,ry);}
@@ -194,7 +211,7 @@ export function buildSite(T,r,context={}){
  }
  if(kind==='coastal'&&harbour){box('concrete',coast-2,.35,0,4,.7,half*2);for(let i=0;i<3;i++){const z=-64+i*55;box('concrete',coast+9,.3,z,18,.6,8);for(const dx of [3,15])for(const dz of [-3,3])cyl('steel',coast+dx,.9,z+dz,.65,1.8);}}
  // Damage geometry: visibly broken streets and rubble, not a uniform colour filter.
- if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?9:2);j++){const t=R(),x=a.x+(b.x-a.x)*t+(R()-.5)*width,z=a.z+(b.z-a.z)*t+(R()-.5)*width;if(x>coast)continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*2,2+severity*2,2+Math.floor(severity*4)));}}}
+ if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?9:2);j++){const t=R(),localWidth=a.width+(b.width-a.width)*t,x=a.x+(b.x-a.x)*t+(R()-.5)*localWidth,z=a.z+(b.z-a.z)*t+(R()-.5)*localWidth;if(x>coast)continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*2,2+severity*2,2+Math.floor(severity*4)));}}}
  // Illustrative response assets share the incident seed but are independent of architecture.
  const Q=rng(hash(r.id+'|response-v4')),reserved=[],occupied=[];
  const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
@@ -322,6 +339,7 @@ export function buildSite(T,r,context={}){
    placeRank(p,q,g);if(!first)first=q;
   }
   p.x=first.x;p.z=first.z;p.yaw=first.yaw;p.squadCount=groups;
+  if(r.training&&p.id==='unit-0'){const available=members.filter(m=>m.unitId===p.id);for(let j=0;j<r.training.members.length;j++){const m=available[j];if(m){m.name=r.training.members[j].name;m.unit=r.training.squad;m.source='Named recruit in optional post-enlistment example; position modelled';}}const trainer=available[r.training.members.length];if(trainer){trainer.name=r.training.trainer;trainer.unit='Training · supervising instructor';trainer.source='Supervising instructor in optional field report; position modelled';}}
   const num=2+(p.count>=40?1:0),shape=Array.from({length:num},(_,j)=>({kind:'vehicle',index:j,lx:0,lz:(j-(num-1)/2)*9.4,margin:4.0}));
   const target={x:clamp(first.x+Math.cos(phase+.7)*11,-half+8,Math.min(half-8,coast-12)),z:clamp(first.z+Math.sin(phase+.7)*11,-half+8,half-8)};
   let q=reserveFormation(target,shape,first.yaw)||reserveFormation(target,shape,first.yaw+Math.PI/2);
@@ -418,7 +436,7 @@ export function buildSite(T,r,context={}){
  }
  const ring=(x,z,radius,color,opacity=.85,y=.23)=>{const m=new T.Mesh(new T.RingGeometry(Math.max(.1,radius-.35),radius,64),new T.MeshBasicMaterial({color,transparent:true,opacity,side:T.DoubleSide,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(x,y+heightAt(x,z),z);return m;};
  if(S.damage){const zone=new T.Group();for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z;
-  const area=new T.Mesh(new T.PlaneGeometry(width*(S.structuralDamage?2.2:.75),Math.hypot(dx,dz)+width*.3),new T.MeshBasicMaterial({color:0xed704f,transparent:true,opacity:S.structuralDamage?.22:.12,side:T.DoubleSide,depthWrite:false}));area.rotation.set(-Math.PI/2,0,-Math.atan2(dx,dz));area.position.set((a.x+b.x)/2,.245+heightAt((a.x+b.x)/2,(a.z+b.z)/2),(a.z+b.z)/2);zone.add(area);}
+  const area=new T.Mesh(new T.PlaneGeometry((a.width+b.width)/2*(S.structuralDamage?2.2:.75),Math.hypot(dx,dz)+Math.min(a.width,b.width)*.3),new T.MeshBasicMaterial({color:0xed704f,transparent:true,opacity:(S.structuralDamage?.22:.12)*(a.energy+b.energy)/2,side:T.DoubleSide,depthWrite:false}));area.rotation.set(-Math.PI/2,0,-Math.atan2(dx,dz));area.position.set((a.x+b.x)/2,.245+heightAt((a.x+b.x)/2,(a.z+b.z)/2),(a.z+b.z)/2);zone.add(area);}
   zone.add(ring(fall.x,fall.z,Math.max(1.8,width*1.35),0xff8c5f,.85));damageLayer.add(zone);
  }
  // Separate route overlay: visible in minor incidents even if there is no structural damage.
@@ -431,11 +449,28 @@ export function buildSite(T,r,context={}){
    const arrow=new T.Mesh(new T.ShapeGeometry(arrowShape),new T.MeshBasicMaterial({color:0xffc075,side:T.DoubleSide,transparent:true,opacity:.92,depthTest:false,depthWrite:false}));arrow.rotation.set(-Math.PI/2,0,Math.PI+angle);arrow.position.set(a.x+dx*.55,.65+heightAt(a.x+dx*.55,a.z+dz*.55),a.z+dz*.55);arrow.renderOrder=8;routeLayer.add(arrow);
   }
  }
- const markers=[S.point,...S.positions,...(recovery.point?[recovery.point]:[])];
+ // Occasional partly submerged wreck silhouettes, explicitly modelled and not an archived sinking.
+ const wreckMarkers=[];
+ if(S.wrecks){
+  const used=[];
+  for(let j=0;j<S.wrecks;j++){
+   const a=route[Math.min(route.length-1,Math.floor((j+1)*route.length/(S.wrecks+1)))];let q=null;
+   for(let k=0;k<40;k++){const t=k*Math.PI*.38,dist=5+k*.55,x=clamp(a.x+Math.cos(t)*dist,-half+15,half-15),z=clamp(a.z+Math.sin(t)*dist,-half+15,half-15);if(!vehicles.some(v=>Math.hypot(v.x-x,v.z-z)<20)&&!used.some(v=>Math.hypot(v.x-x,v.z-z)<17)){q={x,z};break;}}
+   if(!q)continue;used.push(q);
+   const yaw=Math.atan2(fall.x-route[0].x,fall.z-route[0].z)+j*.8,group=new T.Group(),material=new T.MeshStandardMaterial({color:0x364953,roughness:.95}),deckMat=new T.MeshStandardMaterial({color:0x666b66,roughness:1});
+   const hull=new T.Mesh(G.hull,material);hull.scale.set(5.6,1.5,16);hull.position.y=-.27;group.add(hull);
+   const deck=new T.Mesh(G.box,deckMat);deck.scale.set(3.6,.45,7.2);deck.position.set(0,.66,-1.4);group.add(deck);
+   const cabin=new T.Mesh(G.box,material);cabin.scale.set(2.6,1.25,3.4);cabin.position.set(.45,1.18,-2.2);group.add(cabin);
+   group.rotation.set(.13,yaw,.42+j*.18);group.position.set(q.x,-.33,q.z);damageLayer.add(group);
+   const outline=ring(q.x,q.z,9,0xe6ad83,.65,.16);damageLayer.add(outline);
+   wreckMarkers.push({...q,id:'wreck-'+j,kind:'wreck',name:'Modelled submerged vessel',source:'Illustrative maritime damage only; vessel loss / sinking not established by the public record'});
+  }
+ }
+ const markers=[S.point,...(!S.historical?[S.emergence]:[]),...wreckMarkers,...S.positions,...(recovery.point?[recovery.point]:[])];
  for(const p of markers){
-  const color=p.kind==='fall'?0xffb74d:p.kind==='recovery'?0xf0a052:0x65d0e8,y=(p.deckY||heightAt(p.x,p.z))+(p.kind==='fall'?2.8:2.4);
+  const color=p.kind==='fall'?0xffb74d:p.kind==='emergence'?0xf2e6a2:p.kind==='wreck'?0xe6ad83:p.kind==='recovery'?0xf0a052:0x65d0e8,y=(p.deckY||heightAt(p.x,p.z))+(p.kind==='fall'?2.8:2.4);
   // Group labels summarize the individual modelled members; each member has a selectable footprint.
-  const group=new T.Group();(p.kind==='recovery'?recoveryLayer:markerLayer).add(group);p.object=group;const outline=ring(p.x,p.z,p.kind==='fall'?Math.max(2.5,Math.min(5.5,width*.65)):3.1,color,.93,.32+(p.deckY||0));if(p.kind==='fall'){outline.material.depthTest=false;outline.renderOrder=9;}group.add(outline);
+  const group=new T.Group();(p.kind==='recovery'?recoveryLayer:p.kind==='emergence'?routeLayer:p.kind==='wreck'?damageLayer:markerLayer).add(group);p.object=group;const outline=ring(p.x,p.z,p.kind==='fall'?Math.max(2.5,Math.min(5.5,width*.65)):3.1,color,.93,.32+(p.deckY||0));if(p.kind==='fall'){outline.material.depthTest=false;outline.renderOrder=9;}group.add(outline);
   const stem=new T.Mesh(new T.CylinderGeometry(.10,.10,p.kind==='fall'?2.8:2.4,8),new T.MeshBasicMaterial({color,transparent:true,opacity:.8}));stem.position.set(p.x,(p.deckY||heightAt(p.x,p.z))+(p.kind==='fall'?1.4:1.2),p.z);group.add(stem);
   const pin=new T.Mesh(new T.OctahedronGeometry(p.kind==='fall'?.75:.52),new T.MeshBasicMaterial({color}));pin.position.set(p.x,y,p.z);group.add(pin);
   p.anchor=new T.Vector3(p.x,y+1.4,p.z);
@@ -449,7 +484,7 @@ export function buildSite(T,r,context={}){
  for(const p of markers)extent(p.x,p.z,4,4,5,p.deckY||heightAt(p.x,p.z));
  if(!framePoints.length)extent(0,0,half,half);
  const xs=framePoints.map(p=>p[0]),zs=framePoints.map(p=>p[2]),center=[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...zs)+Math.min(...zs))/2];
- return {...S,heightAt,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
+ return {...S,wreckCount:wreckMarkers.length,heightAt,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
 }
 
 // Distance required to contain the complete populated site in the camera frustum.

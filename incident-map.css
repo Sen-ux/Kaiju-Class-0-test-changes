@@ -108,3 +108,10 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nkir .nk-3d-tip strong{color:#f4f1e7;font-size:12px;font-weight:700}
 #nkir .nk-3d-tip small{color:#bec9cd;font-size:11px;line-height:1.5}
 @media(max-width:600px){#nkir .nk-3d-tip{align-items:flex-start;padding:8px 10px}#nkir .nk-3d-tip small{display:block;margin-top:3px}}
+
+/* Explicitly optional story-relative field previews. */
+#nkir .nk-field-preview{display:flex;align-items:flex-start;gap:10px;margin-top:12px;padding:11px 13px;border:1px solid #80a77e70;border-left:3px solid #b7e5ad;background:#a5d69b0b;color:#dcebd9;cursor:pointer}
+#nkir .nk-field-preview input{accent-color:#b7e5ad;flex:0 0 auto;margin-top:3px}
+#nkir .nk-field-preview span{display:grid;gap:3px}
+#nkir .nk-field-preview strong{font-size:12px;font-weight:700;color:#c9edc0}
+#nkir .nk-field-preview small{font-size:11px;color:#aebeb0;line-height:1.5}

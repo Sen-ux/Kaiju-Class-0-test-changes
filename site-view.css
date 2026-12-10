@@ -135,3 +135,13 @@
 #nk-site .sv-geo-context small{font-size:8px;letter-spacing:.1em;color:var(--sv-muted);font-weight:650}
 #nk-site .sv-geo-context b{font-size:12px;font-weight:650;color:#e8f0f3}
 #nk-site .sv-geo-context span{font-size:10px;line-height:1.45;color:var(--sv-muted)}
+
+/* Optional cohort reports and reconstruction evidence markers. */
+#nk-site .sv-training{display:grid;gap:6px;margin-top:12px;padding:11px 12px;border:1px solid #a5d69b50;border-radius:12px;background:#a5d69b0e}
+#nk-site .sv-training>b{color:#c6edb9;font-size:13px}
+#nk-site .sv-training>small{color:#b8d9b0;font-size:9px;font-weight:650;letter-spacing:.06em}
+#nk-site .sv-training>span{color:#d1dee4;font-size:11px;line-height:1.5}
+#nk-site.site-v3 .sv-marker-emergence{background:#302f20ed;border-color:#e8d793aa;color:#f5edbd}
+#nk-site .sv-marker-emergence::after{background:#302f20;border-color:#e8d793aa}
+#nk-site.site-v3 .sv-marker-wreck{background:#342a23ed;border-color:#e6ad83aa;color:#ffe0c8}
+#nk-site .sv-marker-wreck::after{background:#342a23;border-color:#e6ad83aa}
