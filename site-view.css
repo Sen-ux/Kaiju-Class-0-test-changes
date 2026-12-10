@@ -154,3 +154,9 @@
 #nk-site .sv-route-actions{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}
 #nk-site.site-v3 .sv-route-actions button{padding:6px 8px;background:#f3a35d15;border:1px solid #e2ae6d44;border-radius:7px;color:#ffdfb6;font-size:10px;font-weight:600}
 #nk-site.site-v3 .sv-route-actions button:hover{background:#f3a35d36;color:#fff}
+
+/* Facility markers reuse the existing accessible 3D camera and HUD. */
+#nk-site.site-v3 .sv-marker-facility{background:#343124ed;border-color:#e2bf72aa;color:#ffe7ad}
+#nk-site .sv-marker-facility::after{background:#343124;border-color:#e2bf72aa}
+#nk-site .sv-marker-facility small{color:#e8d7b2}
+#nk-site .sv-switch:has(input:disabled){opacity:.46;cursor:default}

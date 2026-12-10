@@ -55,7 +55,7 @@ function shell(){
  });
  selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=7'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}}))]).catch(e=>{library=null;throw e;}));}
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=8'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}})),fetch('data/kdc-facilities.json?v=1').then(r=>{if(!r.ok)throw Error('Facility directory unavailable');return r.json();}).catch(()=>({facilities:[]})),fetch('data/kdc-bases.json?v=20261208-nkir1').then(r=>{if(!r.ok)throw Error('Base directory unavailable');return r.json();}).catch(()=>({bases:[]}))]).catch(e=>{library=null;throw e;}));}
 function stop(){
  if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
  v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
@@ -69,11 +69,20 @@ async function open(id,from,opt={}){
   $('nk-site-title').textContent='Incident '+id;$('sv-site-meta').textContent='Loading reconstruction';$('nk-site-info').textContent='Preparing site geometry…';$('sv-selection').hidden=true;$('sv-info-body').hidden=false;dlg.querySelector('[data-v=info]').textContent='−';dlg.querySelector('[data-v=info]').setAttribute('aria-expanded','true');$('nk-site-pad').hidden=true;$('nk-site-help').textContent='Loading view…';$('sv-markers').replaceChildren();dlg.querySelector('.sv-exit-meter').hidden=true;
   if(fx){map.style.transformOrigin=(opt.origin||[0,0]).join('px ')+'px';map.animate([{transform:'scale(1)',opacity:1},{transform:'scale(2)',opacity:.12}],{duration:500,easing:'ease-in',fill:'forwards'});await sleep(300);}
   if(token!==serial)return;dlg.showModal();document.documentElement.style.overflow='hidden';if(fx)dlg.animate([{opacity:0},{opacity:1}],{duration:350,fill:'backwards'});
-  const [T,M,GEO,FIELD]=await load();if(!records){const response=await fetch('data/incidents.json?v=20261208-nkir4');if(!response.ok)throw Error('Incident records unavailable');records=(await response.json()).records.concat(FIELD.records||[]);}
+  const [T,M,GEO,FIELD,FACILITIES,BASES]=await load();
+  const facility=(FACILITIES.facilities||[]).find(x=>x.id===id),base=facility?(BASES.bases||[]).find(b=>b.division_id===facility.division_id):null;
+  let r,S;
+  if(facility&&base){
+   const F=await import('./facility-scape.js?v=1');if(token!==serial||!dlg.open)return;
+   r={id,location:facility.type==='training'?base.name+' / '+facility.theme:base.name,year:2038};
+   S=F.buildFacility(T,facility,base);
+  }else{
+   if(!records){const response=await fetch('data/incidents.json?v=20261208-nkir4');if(!response.ok)throw Error('Incident records unavailable');records=(await response.json()).records.concat(FIELD.records||[]);}
+   if(token!==serial||!dlg.open)return;r=records.find(x=>x.id===id);if(!r)throw Error('Reconstruction record not found');
+   S=M.buildSite(T,r,FIELD.profiles?.[r.id]||GEO.profiles?.[r.id]||{});
+  }
   if(token!==serial||!dlg.open)return;
-  const r=records.find(x=>x.id===id);if(!r)throw Error('Incident record not found');
-  const old=$('nk-site-canvas'),cv=old.cloneNode(false);old.replaceWith(cv);stop();
-  const S=M.buildSite(T,r,FIELD.profiles?.[r.id]||GEO.profiles?.[r.id]||{});let renderer;
+  const old=$('nk-site-canvas'),cv=old.cloneNode(false);old.replaceWith(cv);stop();let renderer;
   for(const antialias of [true,false]){try{renderer=new T.WebGLRenderer({canvas:cv,antialias,alpha:false,powerPreference:'high-performance'});break;}catch{}}
   if(!renderer){const g=new Set(),m=new Set();S.scene.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)m.add(o.material);});g.forEach(x=>x.dispose());m.forEach(x=>x.dispose());throw Error('This device could not initialise WebGL. Try closing other graphics-heavy tabs or enabling hardware acceleration.');}
   renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
@@ -98,7 +107,7 @@ async function open(id,from,opt={}){
    if(leaving)return;mode=v;fly=null;session.held.clear();session.pad.clear();streetZoom=1;cam.zoom=1;cam.updateProjectionMatrix();out=0;meter.hidden=true;clearTimeout(outTimer);
    if(v==='street'){
     const fx=S.epi[0],fz=S.epi[1],lanes=S.xLines.filter(a=>a<S.coast-8);let x=lanes.length?lanes.reduce((a,b)=>Math.abs(a-fx)<Math.abs(b-fx)?a:b):0,z=clamp(fz+30,-half+12,half-12);
-    if(S.sea){x=fx-24;z=fz+34;}else if(S.kind==='coastal'&&fx>S.coast){x=S.coast-8;z=fz+28;}
+    if(S.streetStart){[x,z]=S.streetStart;}else if(S.sea){x=fx-24;z=fz+34;}else if(S.kind==='coastal'&&fx>S.coast){x=S.coast-8;z=fz+28;}
     else if(['agricultural','woodland','rural'].includes(S.kind)){x=0;z=clamp(fz+28,-half+12,half-12);}
     Object.assign(w,{x,y:S.sea?7:S.heightAt(x,z)+2.1,z,yaw:Math.atan2(fx-x,fz-z),pitch:S.sea?-.12:0});
    }else {Object.assign(o,{theta:v==='top'?0:.72,phi:v==='top'?.035:.94,tx:cx,tz:cz});refit(true);}
@@ -112,11 +121,12 @@ async function open(id,from,opt={}){
    const recovering=recoveryActive();
    S.damageLayer.visible=settings.damage;S.routeLayer.visible=settings.route;
    S.personnelLayer.visible=settings.personnel&&!recovering;S.vehicleLayer.visible=settings.vehicles&&!recovering;S.recoveryLayer.visible=recovering;
-   for(const p of S.markers)p.object.visible=p.kind==='fall'?settings.fall:p.kind==='emergence'?settings.route:p.kind==='wreck'?settings.damage:p.kind==='recovery'?recovering:settings.personnel&&!recovering;
+   for(const p of S.markers)p.object.visible=p.kind==='facility'?true:p.kind==='fall'?settings.fall:p.kind==='emergence'?settings.route:p.kind==='wreck'?settings.damage:p.kind==='recovery'?recovering:settings.personnel&&!recovering;
    const phase=$('nk-site-info').querySelector('.sv-phase-btn'),kdc=$('nk-site-info').querySelector('.sv-kdc-phase'),recovery=$('nk-site-info').querySelector('.sv-recovery-phase');
    if(phase){phase.disabled=!S.recovery.available;phase.setAttribute('aria-pressed',String(recovering));phase.textContent=recovering?'Return to suppression view':S.recovery.available?(S.recovery.isKES?'Show KES recovery':'Show civilian recovery'):'Recovery authority not recorded';}
    if(kdc)kdc.hidden=recovering;if(recovery)recovery.hidden=!recovering;
    const control=dlg.querySelector('[data-setting=recovery]');if(control){control.disabled=!S.recovery.available;control.checked=recovering;}
+   for(const key of ['damage','route','personnel','vehicles','fall']){const el=dlg.querySelector('[data-setting='+key+']');if(el)el.disabled=!!facility;}
    if(activeQuality!==settings.quality){activeQuality=settings.quality;renderer.setPixelRatio(settings.quality==='balanced'?1:Math.min(window.devicePixelRatio||1,settings.quality==='high'?2:1.5));renderer.shadowMap.enabled=settings.quality!=='balanced';const res=settings.quality==='high'?2048:1024;if(S.sun.shadow.mapSize.x!==res){S.sun.shadow.map?.dispose();S.sun.shadow.map=null;S.sun.shadow.mapSize.set(res,res);}resize();}
    renderer.shadowMap.needsUpdate=true;
    if(selected&&!((selected.kind==='member'||selected.kind==='recovery-member')?memberVisible(selected):selected.object.visible)){selected=null;$('sv-selection').hidden=true;highlight.visible=false;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
@@ -126,7 +136,7 @@ async function open(id,from,opt={}){
   const highlight=new T.Mesh(new T.RingGeometry(.64,.86,32),new T.MeshBasicMaterial({color:0xffd166,side:T.DoubleSide,depthTest:false,depthWrite:false}));highlight.rotation.x=-Math.PI/2;highlight.renderOrder=10;highlight.visible=false;S.scene.add(highlight);
   function selectMarker(p){
    if(leaving)return;selected=p;highlight.visible=false;$('sv-selection').hidden=false;
-   $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(['fall','emergence','wreck'].includes(p.kind)?'ILLUSTRATIVE SITE MARKER':p.kind==='recovery'?'POST-CLEARANCE RECOVERY':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):['emergence','wreck'].includes(p.kind)?'Reconstructed position only':n(p.count)+' modelled personnel'+(p.squadCount?' · '+n(p.squadCount)+' modelled squads':'')+' · representative detachment only')+'</span>';
+   $('sv-selection').innerHTML='<div class="sv-selected-tag">'+(p.kind==='facility'?'FICTIONAL FACILITY MARKER':['fall','emergence','wreck'].includes(p.kind)?'ILLUSTRATIVE SITE MARKER':p.kind==='recovery'?'POST-CLEARANCE RECOVERY':'RECORDED RESPONSE UNIT')+'</div><strong>'+esc(p.name)+'</strong><small>'+esc(p.source)+'</small><span>'+(p.kind==='fall'?'Recorded neutralisations: '+n(p.count):['emergence','wreck','facility'].includes(p.kind)?'Reconstructed position only':n(p.count)+' modelled personnel'+(p.squadCount?' · '+n(p.squadCount)+' modelled squads':'')+' · representative detachment only')+'</span>';
    labelButtons.forEach(({p:q,b})=>b.setAttribute('aria-pressed',String(q===p)));
    if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,9,Math.max(9,maxD*.43));go(currentPose());}
   }
@@ -137,8 +147,8 @@ async function open(id,from,opt={}){
    if(mode!=='street'){o.tx=p.x;o.tz=p.z;o.dist=clamp(o.dist,Math.min(16,maxD),Math.min(33,maxD));go(currentPose());}
   }
   for(const p of S.markers){
-   const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='fall'?'sv-marker-fall':p.kind==='emergence'?'sv-marker-emergence':p.kind==='wreck'?'sv-marker-wreck':p.kind==='recovery'?'sv-marker-recovery':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(['personnel','recovery'].includes(p.kind)?', '+p.count+' illustrative personnel':', illustrative location'));
-   b.innerHTML=(['fall','emergence','wreck'].includes(p.kind)?I.pin:I.person)+'<span><strong>'+esc(p.kind==='fall'?(S.historical?'Recovery point':'Kaiju fall area'):p.name)+'</strong><small>'+(['fall','emergence','wreck'].includes(p.kind)?'Illustrative position':p.kind==='recovery'?n(p.count)+' recovery personnel':n(p.count)+' modelled personnel')+'</small></span>';
+   const b=document.createElement('button');b.type='button';b.className='sv-marker '+(p.kind==='facility'?'sv-marker-facility':p.kind==='fall'?'sv-marker-fall':p.kind==='emergence'?'sv-marker-emergence':p.kind==='wreck'?'sv-marker-wreck':p.kind==='recovery'?'sv-marker-recovery':'sv-marker-unit');b.hidden=true;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',p.name+(['personnel','recovery'].includes(p.kind)?', '+p.count+' illustrative personnel':', illustrative location'));
+   b.innerHTML=(['fall','emergence','wreck','facility'].includes(p.kind)?I.pin:I.person)+'<span><strong>'+esc(p.kind==='fall'?(S.historical?'Recovery point':'Kaiju fall area'):p.name)+'</strong><small>'+(['fall','emergence','wreck','facility'].includes(p.kind)?'Illustrative position':p.kind==='recovery'?n(p.count)+' recovery personnel':n(p.count)+' modelled personnel')+'</small></span>';
    b.addEventListener('click',()=>selectMarker(p));labels.append(b);labelButtons.push({p,b});
   }
   const projected=new T.Vector3(),heading=new T.Vector3(),occupied=[];
@@ -157,7 +167,15 @@ async function open(id,from,opt={}){
   const assetCounts=Object.entries(S.vehicles.reduce((a,v)=>(a[v.kind]=(a[v.kind]||0)+1,a),{}));
   const recoveryAssets=Object.entries(S.recovery.vehicles.reduce((a,v)=>(a[v.kind]=(a[v.kind]||0)+1,a),{}));
   $('nk-site-title').textContent=r.location;$('sv-site-meta').textContent=r.id+' · '+(r.date||r.year)+' · '+environment+(r.preview?' · FIELD PREVIEW':'')+' · '+(r.fortitude==null?'Fortitude unknown':'F '+r.fortitude.toFixed(1));
-  $('nk-site-info').innerHTML='<div class="sv-stats"><div><small>FORTITUDE</small><b>'+esc(r.fortitude==null?'—':r.fortitude.toFixed(1))+'</b></div><div><small>NEUTRALISED</small><b>'+esc(r.neutralised_count??'—')+'</b></div><div><small>RESPONSE UNITS</small><b>'+S.positions.length+'</b></div></div>'+
+  dlg.querySelector('.sv-identity .sv-kicker').innerHTML='<i></i> '+(facility?'KDC / FACILITY RECONSTRUCTION':'NKIR / SITE RECONSTRUCTION');
+  dlg.querySelector('.sv-hud .sv-panel-title .sv-kicker').textContent=facility?'FACILITY OVERVIEW':'INCIDENT OVERVIEW';
+  dlg.querySelector('.sv-source-note').textContent=facility?'Fictional concept architecture and regional landscape. Not a surveyed installation, security plan or active exercise.':'Regional geography informs this illustrative reconstruction; exact buildings, elevations, personnel, formations, vehicles, damage and routes are not archived. Recovery is a separate post-clearance phase.';
+  if(facility){
+   $('sv-site-meta').textContent=facility.id+' · '+base.area+' · '+(facility.type==='training'?'RESTRICTED EXERCISE AREA':'DIVISION '+base.division_id);
+   $('nk-site-info').innerHTML='<div class="sv-geo-context"><small>PUBLIC ARCHITECTURAL OVERVIEW</small><b>'+esc(facility.theme)+'</b><span>'+esc(facility.description)+'</span></div>'+
+   (facility.type==='training'?'<div class="sv-training"><small>RESTRICTED LIVE TRAINING</small><b>Maximum Fortitude 5.0</b><span>Ordinary exercises use minor captured specimens. Higher-fortitude exercises require separate approval and instructor supervision.</span><small>Empty exercise scene; no live specimen or containment details displayed.</small></div>':'<div class="sv-geo-context"><small>DIVISION RESPONSIBILITY</small><b>'+esc(base.role)+'</b><span>Unique stylised campus inspired by KDC concept architecture.</span></div>')+
+   '<div class="sv-geo-context"><small>EXPLORE THE RECONSTRUCTION</small><span>Overview fits the larger campus. Street and top-down controls are available.</span></div>'+S.markers.map(p=>'<button type="button" class="sv-unit-link" data-facility-focus="'+esc(p.id)+'"><span>'+esc(p.name)+'</span><b>↗</b></button>').join('');
+  }else $('nk-site-info').innerHTML='<div class="sv-stats"><div><small>FORTITUDE</small><b>'+esc(r.fortitude==null?'—':r.fortitude.toFixed(1))+'</b></div><div><small>NEUTRALISED</small><b>'+esc(r.neutralised_count??'—')+'</b></div><div><small>RESPONSE UNITS</small><b>'+S.positions.length+'</b></div></div>'+
    '<div class="sv-legend"><span><i class="sv-ok"></i>'+c.ok+' intact</span><span><i class="sv-hit"></i>'+c.hit+' damaged</span><span><i class="sv-ruin"></i>'+c.ruin+' collapsed</span></div><small class="sv-muted">Generated structures, not archived building totals.</small>'+
    '<div class="sv-geo-context"><small>REGIONAL LANDSCAPE</small><b>'+esc(environment)+'</b><span>'+esc(S.context.source==='regional map polygons'?'Regional urban areas and coastline inform the reconstruction.':'Archived environment only; regional coordinate context unavailable.')+'</span></div>'+
    (r.training?'<div class="sv-training"><small>'+(r.training.conditional?'CONDITIONAL LATER-STORY PREVIEW':'2038 POST-ENLISTMENT PREVIEW')+'</small><b>'+esc(r.training.squad)+'</b><span>Supervisor: '+esc(r.training.trainer)+'</span><span>'+r.training.members.map(p=>esc(p.name)).join(' · ')+'</span><span>'+esc(r.training.numberedNote)+'</span><small>Not a fixed story event. Select individual figures to view names.</small></div>':'')+
@@ -167,6 +185,7 @@ async function open(id,from,opt={}){
    '</div><div class="sv-recovery-phase" hidden><div class="sv-responders sv-civilian"><b>'+n(S.recovery.members.length)+' modelled recovery personnel</b><small>'+esc(S.recovery.authority||'Not recorded')+' · post-clearance work</small>'+(S.recovery.point?'<button type="button" class="sv-unit-link" data-unit="recovery"><span>Recovery team</span><b>'+n(S.recovery.members.length)+'</b></button>':'')+'</div>'+
    (recoveryAssets.length?'<div class="sv-assets"><small>MODELLED RECOVERY ASSETS</small>'+recoveryAssets.map(([name,count])=>'<span>'+esc(name)+' <b>'+n(count)+'</b></span>').join('')+'</div>':'')+'</div>'+
    (!S.historical?'<div class="sv-route-key"><i></i><small>Amber arrows · modelled emergence to neutralisation</small></div><div class="sv-route-summary"><small>ILLUSTRATIVE MOVEMENT</small><b>'+n(Math.round(S.routeDistance))+' m along route</b><span>'+n(Math.round(S.endpointDistance))+' m between emergence and neutralisation</span><span>Recorded initial response: '+(S.observedTime?Math.floor(r.response_seconds/60)+'m '+Math.round(r.response_seconds%60)+'s':'Not recorded')+'</span><div class="sv-route-actions"><button type="button" data-route-focus="emergence">Emergence</button><button type="button" data-route-focus="midpoint">Along route</button><button type="button" data-route-focus="fall">Neutralisation</button></div><small>Scene distances are illustrative, not measured archival tracks.</small></div>':'')+
+   (S.waterFeatures?.length?'<div class="sv-geo-context"><small>NATURAL FEATURES</small><b>'+esc(S.waterFeatures.map(w=>w.name||w).join(' · '))+'</b><span>Illustrative regional waterways and relief; not surveyed lake or river boundaries.</span></div>':'')+
    (S.wreckCount?'<div class="sv-geo-context"><b>'+n(S.wreckCount)+' illustrative submerged vessel'+(S.wreckCount===1?'':'s')+'</b><span>Maritime damage prop only; sinking not confirmed by the archive.</span></div>':'')+
    '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
   const hold=k=>session.held.has(k)||session.pad.has(k);
@@ -196,7 +215,7 @@ async function open(id,from,opt={}){
   const points=new Map();let gap=0,clickStart=null;
   const ray=new T.Raycaster(),mouse=new T.Vector2();
   function pickMember(e){const meshes=recoveryActive()?S.recoveryHitMeshes:settings.personnel?S.hitMeshes:[];if(leaving||!meshes.length)return;const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return;mouse.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);ray.setFromCamera(mouse,cam);const hit=ray.intersectObjects(meshes,false)[0];if(hit){const p=hit.object.userData.members[hit.instanceId];if(p)selectMember(p);}}
-  on($('nk-site-info'),'click',e=>{const focus=e.target.closest('[data-route-focus]')?.dataset.routeFocus;if(focus&&!leaving){
+  on($('nk-site-info'),'click',e=>{const facilityFocus=e.target.closest('[data-facility-focus]')?.dataset.facilityFocus;if(facilityFocus){const p=S.markers.find(m=>m.id===facilityFocus);if(p){if(mode==='street')view('over',false);selectMarker(p);}return;}const focus=e.target.closest('[data-route-focus]')?.dataset.routeFocus;if(focus&&!leaving){
     const target=focus==='emergence'?S.route[0]:focus==='fall'?S.fall:S.route[Math.floor(S.route.length/2)];
     if(mode==='street')view('over',false);
     o.tx=target.x;o.tz=target.z;o.dist=clamp(o.dist,12,maxD);go(currentPose());return;

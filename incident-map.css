@@ -131,3 +131,15 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nkir .nk-incident-pin:hover .nk-core,#nkir .nk-incident-pin:focus-visible .nk-core{stroke:#fff;stroke-width:1.4}
 #nkir .nk-incident-pin:hover .nk-pin-ring,#nkir .nk-incident-pin:focus-visible .nk-pin-ring,#nkir .nk-pin-selected .nk-pin-ring{stroke-width:2.4}
 @media(prefers-reduced-motion:reduce){#nkir .nk-incident-pin{transition:none}}
+
+/* Fictional facilities and regional NKDN / Central Command overview. */
+#nkir .nk-training-pin,#nkir .nk-network-pin{cursor:pointer;transition:filter .16s ease}
+#nkir .nk-training-pin:hover,#nkir .nk-training-pin:focus-visible{filter:drop-shadow(0 0 6px #f3b478) brightness(1.12)}
+#nkir .nk-network-pin:hover,#nkir .nk-network-pin:focus-visible{filter:drop-shadow(0 0 6px #83d9ed) brightness(1.12)}
+#nkir .nk-facility-report{margin-top:16px;padding:13px 15px;border:1px solid #d5b56b40;background:#e7ba4e08;border-radius:8px}
+#nkir .nk-facility-report h4{margin:5px 0 7px;color:#f5e6c5}
+#nkir .nk-facility-report p{color:#c9d2d6;line-height:1.55}
+#nkir .nk-network-flow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:12px 0;padding:12px;border:1px solid #83d9ed44;background:#83d9ed0a;border-radius:8px}
+#nkir .nk-network-flow span{padding:7px 9px;background:#132c38;border:1px solid #83d9ed35;border-radius:5px;color:#d0f1f7;font-size:11px;font-weight:600}
+#nkir .nk-network-flow i{font-style:normal;color:#83d9ed}
+@media(prefers-reduced-motion:reduce){#nkir .nk-training-pin,#nkir .nk-network-pin{transition:none}}

@@ -93,22 +93,42 @@ export function buildSite(T,r,context={}){
  const box=(k,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>part('box',k,x,y,z,w,h,d,ry,rz,rx);
  const cyl=(k,x,y,z,w,h,d=w,ry=0,rz=0)=>part('cyl',k,x,y,z,w,h,d,ry,rz);
  const flat=(k,x,z,w,d,y=.02,angle=0)=>box(k,x,y-.025+(elevation===0?heightAt(x,z):0),z,w,.05,d,angle);
- // Geographic context controls the landscape family; heights are generated, never claimed as surveyed elevations.
- const natural=['woodland','agricultural','rural'].includes(kind);
- const mountain=S.context.terrain==='mountainous',hillSeed=(S.seed%997)/997*6.283;
+ // Regional landform context; elevations and freshwater geometry are illustrative, not measured.
+ const natural=['woodland','agricultural','rural'].includes(kind),mountain=S.context.terrain==='mountainous';
+ const hillSeed=(S.seed%997)/997*6.283,W=rng(hash(r.id+'|freshwater-v1')),waterFeatures=[];
+ const hint=((r.location||'')+' '+(r.environment||[]).join(' ')).toLowerCase(),lakeHint=/\blake\b|reservoir|lakeside/.test(hint),riverHint=/\briver\b|riverbank|floodplain|waterway/.test(hint);
+ const freshwater=natural||(!S.sea&&kind!=='coastal'&&(lakeHint||riverHint));
+ // Only regional land use / recorded water context determines which generic natural features appear.
+ const riverOn=freshwater&&(kind==='agricultural'||riverHint||!lakeHint&&W()<(kind==='woodland'?.74:.62));
+ const lakeOn=freshwater&&(lakeHint||(!riverOn&&W()<.75)||(kind==='agricultural'&&W()<.22));
+ const side=W()<.5?-1:1,rx=side*half*(.34+W()*.18),amp=half*.11,riverWidth=kind==='agricultural'?8+W()*5:10+W()*8,phase=W()*6.283;
+ const riverX=z=>rx+amp*Math.sin(z/(half*.65)+phase)+amp*.24*Math.sin(z/(half*.22)-phase);
+ const lake={x:-side*half*.52,z:half*(.27+W()*.23),rx:half*(.14+W()*.06),rz:half*(.12+W()*.07)};
+ function waterDistance(x,z){
+  let d=Infinity;if(riverOn)d=Math.min(d,Math.abs(x-riverX(z))-riverWidth/2);
+  if(lakeOn){const u=Math.hypot((x-lake.x)/lake.rx,(z-lake.z)/lake.rz);d=Math.min(d,(u-1)*Math.min(lake.rx,lake.rz));}return d;
+ }
+ const waterAt=(x,z,margin=0)=>waterDistance(x,z)<margin;
+ const plotDry=(x,z,w,d,margin=1)=>[[-1,-1],[-1,0],[-1,1],[0,-1],[0,0],[0,1],[1,-1],[1,0],[1,1]].every(([i,j])=>!waterAt(x+i*w/2,z+j*d/2,margin));
+ if(riverOn)waterFeatures.push({id:'river',name:kind==='agricultural'?'River / irrigation source':'River',x:riverX(0),z:0,description:'Illustrative regional freshwater course; exact river geometry not surveyed.'});
+ if(lakeOn)waterFeatures.push({id:'lake',name:kind==='agricultural'?'Farm reservoir / pond':'Lake / inland water',x:lake.x,z:lake.z,description:'Illustrative freshwater basin; exact shoreline and depth are not recorded.'});
  function heightAt(x,z){
-  if(!natural)return 0;
-  const a=Math.hypot(x-fall.x,z-fall.z),t=clamp((a-20)/70,0,1),edge=clamp((Math.max(Math.abs(x),Math.abs(z))-half*.65)/100,0,1);
-  const wave=.5+.24*Math.sin(x*.022+hillSeed)+.17*Math.cos(z*.027-hillSeed)+.09*Math.sin((x+z)*.041);
-  const amplitude=mountain?14:kind==='woodland'?6:kind==='rural'?2.5:.35;
-  // Low, smoothly varying ground in the working area, stronger relief beyond its edge.
-  return Math.max(0,t*amplitude*wave+edge*(mountain?35:kind==='woodland'?16:4)*wave);
+  if(!natural&&!freshwater)return 0;
+  const a=Math.hypot(x-fall.x,z-fall.z),t=clamp((a-16)/(half*.55),0,1);
+  const edge=clamp((Math.max(Math.abs(x),Math.abs(z))-half*.56)/(half*.85),0,1);
+  const wave=.5+.24*Math.sin(x*.014+hillSeed)+.17*Math.cos(z*.017-hillSeed)+.09*Math.sin((x+z)*.021);
+  const ridge=Math.pow(Math.max(0,Math.sin(x*.009-z*.013+hillSeed)),1.7);
+  const amplitude=mountain?30:kind==='woodland'?12:kind==='rural'?4:kind==='agricultural'?.45:0;
+  const high=mountain?88:kind==='woodland'?36:kind==='rural'?14:kind==='agricultural'?5:0;
+  const relief=Math.max(0,t*amplitude*wave+edge*high*(wave*.65+ridge*.55));
+  if(riverOn||lakeOn){const d=waterDistance(x,z),blend=clamp((d-1)/(kind==='agricultural'?7:19),0,1);return d<0?-.9-.4*Math.min(1,-d/5):relief*blend;}
+  return relief;
  }
  function onGround(x,z,fn){const old=elevation;elevation=heightAt(x,z);try{return fn();}finally{elevation=old;}}
  const pick=a=>a[Math.floor(R()*a.length)];
  function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*2.25+4))*energy);}return best;}
  function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*2.8+3))*.94)*noise*Math.min(1,.25+severity*1.25);}
- function tree(x,z,s=1){trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain||R()<.55);cyl('trunk',x,s*1.6,z,.30*s,3.2*s);if(pine){for(let j=0;j<3;j++)part('cone',j===1?'conifer2':'conifer',x,s*(3.2+j*1.05),z,s*(3.5-j*.8),s*(3.1-j*.4),s*(3.5-j*.8),R()*6);}else{part('tree',pick(['leaf','leaf2']),x,s*3.55,z,3.8*s,4.4*s,3.8*s,R()*6);part('tree','leaf2',x+.7*s,s*3,z-.6*s,2.8*s,2.6*s,2.8*s);}});}
+ function tree(x,z,s=1){if(waterAt(x,z,1.2*s))return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain||R()<.55);cyl('trunk',x,s*1.6,z,.30*s,3.2*s);if(pine){for(let j=0;j<3;j++)part('cone',j===1?'conifer2':'conifer',x,s*(3.2+j*1.05),z,s*(3.5-j*.8),s*(3.1-j*.4),s*(3.5-j*.8),R()*6);}else{part('tree',pick(['leaf','leaf2']),x,s*3.55,z,3.8*s,4.4*s,3.8*s,R()*6);part('tree','leaf2',x+.7*s,s*3,z-.6*s,2.8*s,2.6*s,2.8*s);}});}
  function lamp(x,z){cyl('steel',x,2.2,z,.17,4.4);box('steel',x+.55,4.3,z,1.3,.12,.2);box('ivory',x+1.05,4.19,z,.45,.12,.32);}
  function car(x,z,ry=0){box(pick(['white','blue','tan','dark','red']),x,.66,z,1.75,1.0,3.8,ry);box('window',x,1.38,z,1.55,.52,1.9,ry);box('dark',x,.24,z,1.83,.38,3.1,ry);}
  function debris(x,z,w,d,n){for(let j=0;j<n;j++){const a=R()*6.283,rr=R()*.8+.2;part('rubble',pick(['rubble','stone','broken','burnt']),x+Math.cos(a)*w*rr,.2+R()*.26,z+Math.sin(a)*d*rr,.4+R()*1.7,.35+R()*.9,.4+R()*1.5,R()*6,.25*R());}}
@@ -127,7 +147,7 @@ export function buildSite(T,r,context={}){
    }
   }
  }
- function building(x,z,w,d,h,type){return onGround(x,z,()=>buildingLevel(x,z,w,d,h,type));}
+ function building(x,z,w,d,h,type){if(!plotDry(x,z,w,d,2))return;return onGround(x,z,()=>buildingLevel(x,z,w,d,h,type));}
  function buildingLevel(x,z,w,d,h,type){
   const damage=impact(x,z),base=type==='traditional'?pick(['ivory','tan','wood','stone']):pick(['stone','ivory','tan','brick','white','concrete']);
   flat('shadow',x+1,z+.7,w+1.8,d+1.6,.16);footprints.push({x,z,w,d,h,baseY:elevation,type});
@@ -157,15 +177,25 @@ export function buildSite(T,r,context={}){
  }
  // Location-informed architecture and landscape. Only regional source data are used.
  const ground=kind==='offshore'?'water':natural?'grass2':'earth';
- if(natural){
-  const extent=half*5.2,geo=new T.PlaneGeometry(extent,extent,100,100);geo.rotateX(-Math.PI/2);
+ if(natural||freshwater){
+  const extent=half*5.2,segments=Math.min(210,Math.max(120,Math.ceil(extent/4))),geo=new T.PlaneGeometry(extent,extent,segments,segments);geo.rotateX(-Math.PI/2);
   const a=geo.attributes.position,c=[],colour=new T.Color();
-  for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i),y=heightAt(x,z);a.setY(i,y-.045);const t=.5+.22*Math.sin(x*.044+hillSeed)+.22*Math.cos(z*.037-hillSeed);colour.setHex(t>.60?0x7e9069:t>.36?0x6d835d:0x617652);c.push(colour.r,colour.g,colour.b);}
+  for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i),y=heightAt(x,z);a.setY(i,y-.045);const t=.5+.22*Math.sin(x*.044+hillSeed)+.22*Math.cos(z*.037-hillSeed);colour.setHex(waterDistance(x,z)<3?0x8e8e72:t>.60?0x7e9069:t>.36?0x6d835d:0x617652);c.push(colour.r,colour.g,colour.b);}
   geo.setAttribute('color',new T.Float32BufferAttribute(c,3));geo.computeVertexNormals();const terrain=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));terrain.receiveShadow=true;objects.add(terrain);
  }else flat(ground,0,0,half*5.2,half*5.2,-.045);
+ // Water sits in a carved channel or basin, with a visible bank transition.
+ const waterMat=new T.MeshStandardMaterial({color:0x4d8292,roughness:.38,metalness:.08,side:T.DoubleSide});
+ if(riverOn){const pos=[],indices=[],start=-half*2.55,end=half*2.55,steps=Math.ceil((end-start)/3.5);
+  for(let i=0;i<=steps;i++){const z=start+(end-start)*i/steps,x=riverX(z),w=riverWidth/2;
+   pos.push(x-w,.11,z,x+w,.11,z);if(i<steps){const j=i*2;indices.push(j,j+2,j+1,j+1,j+2,j+3);}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(indices);g.computeVertexNormals();const m=new T.Mesh(g,waterMat);m.name='Illustrative freshwater river';m.receiveShadow=true;objects.add(m);
+  for(let i=0;i<Math.ceil(half/2);i++){const z=(W()-.5)*half*4,x=riverX(z)+(W()-.5)*riverWidth*.72;box('foam',x,.125,z,1+W()*2,.015,.09,W()*.4);}
+ }
+ if(lakeOn){const g=new T.CircleGeometry(1,80);g.rotateX(-Math.PI/2);g.scale(lake.rx,1,lake.rz);const m=new T.Mesh(g,waterMat);m.position.set(lake.x,.12,lake.z);m.name='Illustrative freshwater basin';m.receiveShadow=true;objects.add(m);}
+
  const built=kind==='urban'||kind==='industrial'||kind==='coastal'||kind==='residential'||kind==='regional';
  const harbour=S.landscape==='harbour'||kind==='coastal'&&/harbour|port|freight|industrial|logistics/.test((r.location||'').toLowerCase());
- if(built)flat('gravel',(Math.min(coast,half)-half)/2,0,Math.min(coast,half)+half,half*2,.021);
+ if(built&&!freshwater)flat('gravel',(Math.min(coast,half)-half)/2,0,Math.min(coast,half)+half,half*2,.021);
  if(kind==='coastal'||kind==='offshore'){
   const min=kind==='offshore'?-half*3:coast;flat('water',(min+half*3)/2,0,half*3-min,half*6,0);
   for(let i=0;i<90;i++){let x=min+R()*(half*2-min),z=(R()-.5)*half*4;flat('foam',x,z,2+R()*12,.12+R()*.2,.023,(R()-.5)*.25);}
@@ -214,13 +244,13 @@ export function buildSite(T,r,context={}){
  if(natural){
   // Segmented winding lanes follow the generated relief; vegetation clusters leave clearings.
   const roadZ=x=>Math.sin(x*.018+hillSeed)*7,roadX=z=>Math.sin(z*.020+hillSeed*.7)*6;
-  for(let t=-half;t<half;t+=5){let z=roadZ(t),x=roadX(t);flat('street',t,z,5.3,kind==='woodland'?3.4:4.4,.14,Math.atan2(-(roadZ(t+5)-z),5));flat('street',x,t,kind==='woodland'?3.4:4.4,5.3,.14,Math.atan2(roadX(t+5)-x,5));}
+  for(let t=-half;t<half;t+=5){let z=roadZ(t),x=roadX(t),w=kind==='woodland'?3.4:4.4;const bridge=(xx,zz,bw,bd,a)=>{if(waterAt(xx,zz,3)){box('concrete',xx,.48,zz,bw,.40,bd,a);box('street',xx,.70,zz,bw,.05,bd,a);}else flat('street',xx,zz,bw,bd,.14,a);};bridge(t,z,5.3,w,Math.atan2(-(roadZ(t+5)-z),5));bridge(x,t,w,5.3,Math.atan2(roadX(t+5)-x,5));}
   const cells=Math.max(3,Math.floor(half/36));
   for(let i=-cells;i<cells;i++)for(let j=-cells;j<cells;j++){
    const x=i*36+18+(R()-.5)*7,z=j*36+18+(R()-.5)*7;
    if(kind==='agricultural'){
     if(Math.abs(x-roadX(z))<9||Math.abs(z-roadZ(x))<9)continue;
-    const ww=22+R()*7,dd=21+R()*8;flat(pick(['rice','field','soil','grass2']),x,z,ww,dd,.10);for(let k=0;k<9;k++)flat('soilDark',x-ww*.43+k*ww*.86/8,z,.22,dd*.93,.15);if(R()<.13)flat('wet',x,z,ww*.85,dd*.85,.115);
+    const ww=22+R()*7,dd=21+R()*8;if(!plotDry(x,z,ww,dd,2))continue;flat(pick(['rice','field','soil','grass2']),x,z,ww,dd,.10);for(let k=0;k<9;k++)flat('soilDark',x-ww*.43+k*ww*.86/8,z,.22,dd*.93,.15);if(R()<.27){flat('wet',x,z,ww*.85,dd*.85,.115);for(const a of [-1,1])flat('soilDark',x+a*ww*.46,z,ww*.07,dd,.19);}
     if(R()<.23)building(x+ww*.40,z-dd*.35,6+R()*4,6+R()*3,3.5+R()*2,'traditional');
    }else{
     const house=kind==='rural'&&R()<.46||kind==='woodland'&&R()<.045;
@@ -233,10 +263,10 @@ export function buildSite(T,r,context={}){
  }
  if(kind==='coastal'&&harbour){box('concrete',coast-2,.35,0,4,.7,half*2);for(let i=0;i<3;i++){const z=-64+i*55;box('concrete',coast+9,.3,z,18,.6,8);for(const dx of [3,15])for(const dz of [-3,3])cyl('steel',coast+dx,.9,z+dz,.65,1.8);}}
  // Damage geometry: visibly broken streets and rubble, not a uniform colour filter.
- if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?Math.min(24,8+Math.round(width*.35)):2);j++){const t=R(),localWidth=a.width+(b.width-a.width)*t,x=a.x+(b.x-a.x)*t+(R()-.5)*localWidth,z=a.z+(b.z-a.z)*t+(R()-.5)*localWidth;if(x>coast)continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*3,2+severity*3,2+Math.floor(severity*5)));}}}
+ if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?Math.min(24,8+Math.round(width*.35)):2);j++){const t=R(),localWidth=a.width+(b.width-a.width)*t,x=a.x+(b.x-a.x)*t+(R()-.5)*localWidth,z=a.z+(b.z-a.z)*t+(R()-.5)*localWidth;if(x>coast||waterAt(x,z,1))continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*3,2+severity*3,2+Math.floor(severity*5)));}}}
  // Illustrative response assets share the incident seed but are independent of architecture.
  const Q=rng(hash(r.id+'|response-v4')),reserved=[],occupied=[];
- const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
+ const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!waterAt(x,z,margin+1)&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
  const free=(x,z,margin=1.1)=>openGround(x,z,margin)&&!reserved.some(b=>Math.hypot(x-b.x,z-b.z)<b.rad+margin)&&!occupied.some(b=>Math.hypot(x-b.x,z-b.z)<margin);
  function locate(x,z,margin,max=half*2){if(free(x,z,margin))return {x,z};for(let rad=2;rad<=max;rad+=2){const steps=Math.max(16,Math.ceil(rad*1.9));for(let j=0;j<steps;j++){const a=(j+.25)*Math.PI*2/steps,xx=x+Math.cos(a)*rad,zz=z+Math.sin(a)*rad;if(free(xx,zz,margin))return{x:xx,z:zz};}}return null;}
  // A single low-poly asset is assembled from beveled and curved reusable primitives.
@@ -506,7 +536,7 @@ export function buildSite(T,r,context={}){
  for(const p of markers)extent(p.x,p.z,4,4,5,p.deckY||heightAt(p.x,p.z));
  if(!framePoints.length)extent(0,0,half,half);
  const xs=framePoints.map(p=>p[0]),zs=framePoints.map(p=>p[2]),center=[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...zs)+Math.min(...zs))/2];
- return {...S,wreckCount:wreckMarkers.length,heightAt,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
+ return {...S,wreckCount:wreckMarkers.length,heightAt,waterAt,waterFeatures,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
 }
 
 // Distance required to contain the complete populated site in the camera frustum.
