@@ -73,7 +73,7 @@ async function open(id,from,opt={}){
   const facility=(FACILITIES.facilities||[]).find(x=>x.id===id),base=facility?(BASES.bases||[]).find(b=>b.division_id===facility.division_id):null;
   let r,S;
   if(facility&&base){
-   const F=await import('./facility-scape.js?v=2');if(token!==serial||!dlg.open)return;
+   const F=await import('./facility-scape.js?v=img17');if(token!==serial||!dlg.open)return;
    r={id,location:facility.type==='training'?base.name+' / '+facility.theme:base.name,year:2038};
    S=F.buildFacility(T,facility,base);
   }else{

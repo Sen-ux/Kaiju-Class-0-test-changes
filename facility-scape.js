@@ -9,7 +9,9 @@ export function buildFacility(T,facility,base){
  const ambient=new T.HemisphereLight(0xe8f2ff,0x6d7768,1.7),sun=new T.DirectionalLight(0xffe9cc,2.65);
  sun.position.set(-220,340,160);sun.castShadow=true;sun.shadow.camera.left=-half*1.25;sun.shadow.camera.right=half*1.25;sun.shadow.camera.top=half*1.25;sun.shadow.camera.bottom=-half*1.25;sun.shadow.camera.far=half*5;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0003;sun.shadow.normalBias=.08;scene.add(ambient,sun,sun.target);
  const objects=new T.Group(),damageLayer=new T.Group(),routeLayer=new T.Group(),markerLayer=new T.Group(),personnelLayer=new T.Group(),vehicleLayer=new T.Group(),recoveryLayer=new T.Group();scene.add(objects,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer);
- const colours={paving:0xa4a7a0,curb:0xb3b3a5,grass2:0x657f55,hedge:0x3f6345,gravel:0x8b8c80,darkmetal:0x38464d,antenna:0xb9c4c6,radome:0xe0e2db,rangeGround:0x938878,plate:0xd8d5c5,door:0x263640,light:0xffe0a0,ground:0x747e71,road:0x454c52,walk:0x939b9b,wall:0x60696f,wallTop:0x879098,concrete:0x65717a,clad:0x46535d,shadow:0x29343c,glass:0x54707e,glassDark:0x273f4d,roof:0x434d55,steel:0x9aa6ab,white:0xd1d6d3,yellow:0xe8bc50,grass:0x738765,tree:0x4c7053,tree2:0x5d7c5b,trunk:0x6c6050,water:0x487d90,sand:0xb5ad93,old:0x8a8f89,brick:0x9a8070,oldroof:0x586166,board:0x65594a,rubble:0x777a74};
+ const colours={paving:0xa4a7a0,curb:0xb3b3a5,grass2:0x657f55,hedge:0x3f6345,gravel:0x8b8c80,darkmetal:0x38464d,antenna:0xb9c4c6,radome:0xe0e2db,rangeGround:0x938878,plate:0xd8d5c5,door:0x263640,light:0xffe0a0,ground:0x747e71,road:0x454c52,walk:0x939b9b,wall:0x60696f,wallTop:0x879098,concrete:0x65717a,clad:0x46535d,shadow:0x29343c,glass:0x54707e,glassDark:0x273f4d,roof:0x434d55,steel:0x9aa6ab,white:0xd1d6d3,yellow:0xe8bc50,grass:0x738765,tree:0x4c7053,tree2:0x5d7c5b,trunk:0x6c6050,water:0x487d90,sand:0xb5ad93,old:0x8a8f89,brick:0x9a8070,oldroof:0x586166,board:0x65594a,rubble:0x777a74,gold:0xc9a24a,baffle:0x2c3338,acoustic:0x4a5057,berm:0x5f7550,signRed:0xe04a3a,signGreen:0x4cd28a};
+ // Campus palette follows the supplied concept art: dark charcoal concrete, warm lighting, gold accents.
+ if(!training)Object.assign(colours,{concrete:0x3d454c,clad:0x2c343a,roof:0x2e363c,wall:0x474f55,wallTop:0x6c757b,paving:0x8d8f89,glassDark:0x1d2d37});
  const G={box:new T.BoxGeometry(1,1,1),cyl:new T.CylinderGeometry(.5,.5,1,20),tree:new T.IcosahedronGeometry(.5,1),cone:new T.ConeGeometry(.5,1,12),rubble:new T.DodecahedronGeometry(.5,0),sphere:new T.SphereGeometry(.5,20,12)};
  const mats={},batches=new Map(),dummy=new T.Object3D(),footprints=[],markers=[],framePoints=[],counts={ok:0,hit:0,ruin:0};
  const mat=k=>mats[k]||(mats[k]=new T.MeshStandardMaterial({color:colours[k],roughness:k==='glass'?.3:.89,metalness:k==='steel'?.25:0}));
@@ -33,6 +35,7 @@ export function buildFacility(T,facility,base){
  function insignia(x,y,z,r){ // Five-petal emblem motif inspired by the supplied concept art.
   const g=new T.Group(),material=new T.MeshBasicMaterial({color:0xe7ba4e,side:T.DoubleSide});for(let i=0;i<5;i++){const a=i*Math.PI*2/5,s=new T.Shape();s.moveTo(0,0);s.quadraticCurveTo(-r*.33,r*.62,0,r);s.quadraticCurveTo(r*.33,r*.62,0,0);const mesh=new T.Mesh(new T.ShapeGeometry(s),material);mesh.rotation.z=a;mesh.position.set(Math.sin(-a)*r*.16,Math.cos(a)*r*.16,0);g.add(mesh);}g.position.set(x,y,z);objects.add(g);
  }
+ let helipads=0;const tune=({'01':{pads:5,garden:.85},'02':{pads:3,garden:.25},'03':{pads:4,garden:.65},'04':{pads:4,garden:.5},'05':{pads:3,garden:.4},'06':{pads:3,garden:.9}})[id]||{pads:3,garden:.5};
  function building(x,z,w,d,h,variant='campus',old=false){
   const y=heightAt(x,z),base=old?['old','brick','concrete'][Math.floor(R()*3)]:R()<.45?'clad':'concrete';
   footprints.push({x,z,w,d,h,baseY:y,type:variant});counts.ok++;extent(x,z,w,d,h+y+4);
@@ -47,11 +50,14 @@ export function buildFacility(T,facility,base){
     for(let j=0;j<fdepth;j++){const zz=z-d*.42+j*d*.84/(fdepth-1);box(old&&R()<.25?'board':'glass',x+side*(w/2+.08),yy,zz,.16,old?1.15:1.65,d/fdepth*.65);}
    }
   }
-  if(!old){for(const side of [-1,1]){box('steel',x+side*w*.44,y+h*.51,z+d/2+.19,.45,h*.90,.32);box('yellow',x+side*w*.40,y+h*.27,z+d/2+.2,.15,h*.30,.25);}}
+  if(!old){for(const side of [-1,1]){box('steel',x+side*w*.44,y+h*.51,z+d/2+.19,.45,h*.90,.32);box('gold',x+side*w*.40,y+h*.27,z+d/2+.2,.15,h*.30,.25);}}
   if(variant==='tower'||variant==='stepped'){box('clad',x-w*.15,y+h+2.2,z-d*.12,w*.60,3.8,d*.61);box('roof',x-w*.15,y+h+4.2,z-d*.12,w*.62,.35,d*.63);}
   if(variant==='hall'){for(let j=0;j<Math.max(2,Math.floor(w/11));j++)box('glass',x-w*.36+j*w*.72/Math.max(1,Math.floor(w/11)-1),y+h+.48,z,w*.08,.18,d*.70);}
   if(variant==='traditional'){const shape=new T.Shape();shape.moveTo(-w*.56,0);shape.lineTo(w*.56,0);shape.lineTo(0,Math.min(4,w*.28));shape.closePath();const roof=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:d*1.12,bevelEnabled:false}),mat('oldroof'));roof.position.set(x,y+h+.35,z-d*.56);objects.add(roof);}
-  if(!old&&variant!=='hall'&&w>30&&d>30){if(R()<.66)roofMark(x+w*.12,y+h+.38,z+d*.13,Math.min(w,d)*.17);else for(let k=0;k<3;k++)box('steel',x-w*.3+k*w*.2,y+h+1,z-d*.28,w*.12,1.2,d*.15);}
+  if(!old&&variant!=='hall'&&w>24&&d>24){
+   if(w>30&&d>30){if(training?R()<.66:helipads<tune.pads){roofMark(x+w*.12,y+h+.38,z+d*.13,Math.min(w,d)*.17);helipads++;}else for(let k=0;k<3;k++)box('steel',x-w*.3+k*w*.2,y+h+1,z-d*.28,w*.12,1.2,d*.15);}
+   if(!training&&R()<tune.garden){const gx=x-w*.2,gz=z+d*.2;flat('grass',gx,gz,w*.28,d*.24,y+h+.66);for(let k=0;k<3;k++)part('tree','tree2',gx+(k-1)*w*.08,y+h+1.7,gz+(R()-.5)*d*.1,1.7,2,1.7,R()*6);}
+  }
   if(!old&&!training){
    // Detailed exterior massing, recessed-looking facade bands, entrances, rooftop machinery and parapets.
    const ytop=y+h+.6;
@@ -74,7 +80,7 @@ export function buildFacility(T,facility,base){
  const edge=training?half*.80:half*.76,w=coastal?edge*.83:edge,mid=coastal?-edge*.12:0;
  flat(training?'walk':'ground',mid,0,w*2,edge*2,.03);
  // Stylised high-walled boundary for fictional exercise districts, not an engineering drawing.
- const wallH=training?12:5.4;
+ const wallH=training?12:7.5;
  for(const side of [-1,1]){
   box('wall',mid+side*w,wallH/2,0,1.3,wallH,edge*2+1);
   box('wall',mid,wallH/2,side*edge,w*2+1,wallH,1.3);
@@ -158,25 +164,35 @@ export function buildFacility(T,facility,base){
    campusBuildings.push({...model,name,variant});campusStats.buildings++;
    // Every building has a concrete apron, windows, entrance and distinct roof detailing.
    flat('paving',p.x,p.z,p.w+4,p.d+4,.075);
+   if(!training){box('hedge',p.x,.5,p.z-p.d/2-2.5,p.w*.84,1,.9);tree(p.x-p.w*.38,p.z+p.d/2+3.6,.5+R()*.2);tree(p.x+p.w*.38,p.z+p.d/2+3.6,.5+R()*.2);campusStats.trees+=2;}
    if(variant==='tower'||variant==='stepped'&&h>=30)insignia(p.x+p.w*.23,h*.65,p.z+p.d/2+.52,Math.min(7,h*.13));
   }
   // Label the largest buildings and major areas, rather than obscuring the whole campus with pins.
   const ranked=campusBuildings.slice().sort((a,b)=>b.h-a.h);
+  {const hq=ranked[0];insignia(hq.x+hq.w*.2,hq.h*.6,hq.z+hq.d/2+.7,Math.min(13,hq.h*.17));}
   for(const p of ranked.slice(0,4))label(p.name,p.x,p.z,'Fictional exterior architecture · '+plan.name,p.h+7);
   const practice=reserve(plan.range,'practice'),sensor=reserve(plan.sensor,'sensor');
-  // Empty target-practice scenery, not a functional ballistic range or a live exercise.
-  flat('rangeGround',practice.x,practice.z,practice.w,practice.d,.09);
-  flat('paving',practice.x,practice.z,practice.w*.90,practice.d*.83,.115);
-  for(let j=0;j<4;j++){
-   const x=practice.x+(j-1.5)*practice.w*.19,z=practice.z-practice.d*.22;
-   box('darkmetal',x,.95,z,.22,1.9,.24);
-   const target=new T.Mesh(new T.CircleGeometry(.68,24),new T.MeshStandardMaterial({color:0xd9d4bf,roughness:.9,side:T.DoubleSide}));target.position.set(x,1.75,z+.18);objects.add(target);
-   const dot=new T.Mesh(new T.CircleGeometry(.23,20),new T.MeshBasicMaterial({color:0x8e624d,side:T.DoubleSide}));dot.position.set(x,1.75,z+.19);objects.add(dot);
-   flat('yellow',x,practice.z+practice.d*.19,practice.w*.115,.16,.15);
-  }
-  box('steel',practice.x,2.6,practice.z+practice.d*.28,practice.w*.68,.28,Math.min(5,practice.d*.26));
-  for(const a of [-1,1])box('darkmetal',practice.x+a*practice.w*.30,1.3,practice.z+practice.d*.28,.3,2.6,.3);
-  label('Firing range / practice area',practice.x,practice.z,'Empty fictional target-practice scenery; no active firing or ballistic specification.',4);
+  // Fictional illustration of a fully enclosed, sound-attenuated indoor range. Not a design or safety specification.
+  {const alongX=practice.w>=practice.d,L=clamp(Math.max(practice.w,practice.d)*.72,40,110),Wd=clamp(Math.min(practice.w,practice.d)*.55,24,40),H=7.5,px=practice.x,pz=practice.z;
+   const bx=(k,u,y,v,du,h,dv)=>{const x=alongX?px+u:px+v,z=alongX?pz+v:pz+u;box(k,x,y,z,alongX?du:dv,h,alongX?dv:du);},cy=(k,u,y,v,dia,h)=>cyl(k,alongX?px+u:px+v,y,alongX?pz+v:pz+u,dia,h);
+   flat('grass2',px,pz,practice.w,practice.d,.10);
+   for(const sd of [-1,1]){bx('berm',0,1.8,sd*(Wd/2+5.5),L+12,3.6,7);bx('berm',sd*(L/2+5.5),1.8,0,7,3.6,Wd+4);}               // earth berms on all four sides
+   bx('concrete',0,H/2,0,L,H,Wd);bx('roof',0,H+.3,0,L*1.03,.6,Wd*1.03);bx('wallTop',0,H+.7,0,L*1.04,.16,Wd*1.04);          // sealed, roofed shell
+   for(let i=0;i<Math.floor(L/3.4);i++){const u=-L/2+2+i*3.4;for(const sd of [-1,1])bx('acoustic',u,H*.48,sd*(Wd/2+.4),1.2,H*.88,.7);bx('acoustic',u,H+1.1,0,1,1.2,Wd*.94);} // sound-absorbing ribbed cladding and roof louvres
+   bx('baffle',-L/2-3,2.7,0,6.4,5.4,Wd*.36);bx('roof',-L/2-3,5.6,0,6.7,.4,Wd*.38);                                          // sound-lock vestibule
+   bx('door',-L/2-6.25,2.4,-1.6,.3,4.4,2.6);bx('door',-L/2-3,2.4,Wd*.18+.2,2.8,4.4,.3);                                    // double-door airlock
+   bx('signRed',-L/2-6.3,5.9,-.7,.3,.55,.55);bx('signGreen',-L/2-6.3,5.9,.7,.3,.55,.55);bx('yellow',-L/2-6.3,4.7,2.4,.15,1.1,1.1); // range status lights and hazard sign
+   bx('clad',-L/2+9,3,Wd/2+2.6,10,6,4.6);bx('glass',-L/2+9,3.6,Wd/2+4.95,8.4,1.9,.2);                                       // range-control room with viewing window
+   bx('darkmetal',L/2+1,H*.46,0,2,H*.92,Wd*.92);                                                                           // armoured backstop and bullet trap
+   for(let i=0;i<2;i++){cy('darkmetal',L*.12+i*L*.2,H+4.8,-Wd*.2,1.5,8.4);bx('acoustic',L*.12+i*L*.2,H+2.6,-Wd*.2+3,5,2.8,3.2);}  // silenced exhaust stacks
+   bx('steel',L*.3,H+1.6,Wd*.26,6,2,3.4);cy('steel',L*.38,3,-Wd/2-9,3.8,6);                                                  // filtration plant and fire-suppression water tank
+   for(const sd of [-1,1]){bx('door',L*.1,2,sd*(Wd/2+.25),2.2,4,.3);bx('signGreen',L*.1,4.5,sd*(Wd/2+.3),1.3,.4,.2);}       // lit emergency exits
+   cy('signRed',-L/2+3,H+1.4,0,.9,1.6);                                                                                      // roof warning beacon
+   const fu=L/2+11,fv=Wd/2+11;bx('darkmetal',0,1.6,-fv,L+24,3.2,.2);bx('darkmetal',0,1.6,fv,L+24,3.2,.2);bx('darkmetal',fu,1.6,0,.2,3.2,fv*2);bx('darkmetal',-fu,1.6,-fv/2-3,.2,3.2,fv-6);bx('darkmetal',-fu,1.6,fv/2+3,.2,3.2,fv-6); // security fence with gate gap
+   for(const [u,v] of [[-fu,-fv],[-fu,fv],[fu,-fv],[fu,fv]])bx('yellow',u,1.4,v,.5,1.2,.5);
+   for(let i=0;i<26;i++){const u=-fu-6+i*(fu*2+12)/25;for(const sd of [-1,1]){const x=alongX?px+u:px+sd*(fv+4+R()*3),z=alongX?pz+sd*(fv+4+R()*3):pz+u;tree(x,z,.65+R()*.4);campusStats.trees++;}} // planted noise buffer
+   campusStats.range='enclosed';campusStats.rangeFeatures=['roofed baffled lanes','acoustic cladding','sound-lock airlock','armoured backstop','silenced ventilation','earth berms','fenced perimeter'];}
+  label('Enclosed indoor firing range',practice.x,practice.z,'Fictional illustration only: a fully roofed, walled range with sound-absorbing cladding, airlock entry, armoured backstop, silenced ventilation, earth berms and a fenced, planted buffer. Not a design or safety specification.',16.5);
   // Stylised antenna and radome silhouettes for the existing fictional NKDN network.
   flat('paving',sensor.x,sensor.z,sensor.w,sensor.d,.09);
   const domeR=Math.min(4.6,sensor.d*.18,sensor.w*.12),domeX=sensor.x-sensor.w*.24;
@@ -228,6 +244,16 @@ export function buildFacility(T,facility,base){
    if(i%4!==0){flat('grass2',xx,zz,5+R()*3,5+R()*3,.12);tree(xx,zz,.7+R()*.55);campusStats.trees++;}
    else{cyl('darkmetal',xx,2.4,zz,.16,4.8);box('light',xx+.5,4.85,zz,1,.18,.42);}
   }
+  // Per-base signature details so no two campuses share silhouettes, plus extra lawn patches, shrubs and hedges.
+  {const tall=ranked[0],halls=campusBuildings.filter(q=>q.variant==='hall');
+   if(id==='01')for(const q of ranked.slice(1,4))cyl('antenna',q.x,q.h+7,q.z,.35,12);
+   if(id==='02')for(const q of halls.slice(0,3))for(let k=0;k<2;k++)cyl('steel',q.x+(k?1:-1)*q.w*.22,q.h+4.6,q.z,6,8);
+   if(id==='03'){cyl('steel',X(50),13,Z(98),.3,26);box('gold',X(50)+1.4,24,Z(98),2.6,1.4,.1);}
+   if(id==='04')cyl('antenna',tall.x,tall.h+17,tall.z,.7,32);
+   if(id==='05'&&coastal){box('concrete',coast+16,.6,-60,44,1.2,16);box('steel',coast+24,12,-60,2,24,2);box('steel',coast+14,24,-60,22,1.6,1.6);}
+   if(id==='06')for(const q of ranked.slice(1,3))box('glass',q.x,q.h+3,q.z,q.w*.4,3.6,q.d*.4);}
+  for(let i=0;i<170;i++){const xx=X(3+R()*94),zz=Z(3+R()*94);if(allocated.some(p=>Math.abs(xx-p.x)<p.w/2+2.4&&Math.abs(zz-p.z)<p.d/2+2.4))continue;
+   flat('grass',xx,zz,2+R()*4,2+R()*4,.116,R()*3);if(R()<.6){tree(xx+R(),zz+R(),.32+R()*.28);campusStats.trees++;}else box('hedge',xx,.45,zz,1.4+R()*2.6,.9,.9,R()*3);}
   // Architectural skybridges across short gaps between adjoining building masses.
   // Select by visual adjacency, not by real-world operations.
   const connected=new Set();
@@ -242,7 +268,7 @@ export function buildFacility(T,facility,base){
   }
   const first=point(hub);
   label(base.name,first.x,first.z,facility.description+' · '+plan.name,5);
-  SchematicCampus={...campusStats,streetStart:[first.x,first.z],layoutSignature:plan.buildings.map(b=>b.slice(0,6).join(',')).join(';'),allocated};
+  SchematicCampus={...campusStats,helipads,streetStart:[first.x,first.z],layoutSignature:plan.buildings.map(b=>b.slice(0,6).join(',')).join(';'),allocated};
 
  }
  // Civilian surroundings, kept at low detail; never mapped to actual streets.
