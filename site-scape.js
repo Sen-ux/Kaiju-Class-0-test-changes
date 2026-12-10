@@ -25,7 +25,7 @@ export function scenarioModel(r,context={}){
  const observedTime=finite(r.response_seconds)&&r.response_seconds>0;
  const durationFactor=observedTime?clamp(.78+Math.log1p(r.response_seconds/300)*.20,.80,1.33):1.05;
  const len=historical?24:(50+f*155+Math.pow(f,1.75)*185+severity*95)*durationFactor;
- const width=1.4+severity*(9+48*Math.pow(f,2.05));
+ const width=(1.4+severity*(9+48*Math.pow(f,2.05)))*(1+1.5*Math.pow(f,2.4));
  const offshore=r.domain==='offshore';
  const half=historical?126:Math.round(Math.max(offshore?108:126,Math.min(offshore?260:310,len*.61+width*1.05+25)));
  // Use the same scale for shoreline distance and the model. Unknown locations fall back only to explicit shore descriptions.
@@ -66,7 +66,7 @@ export function scenarioModel(r,context={}){
   }
   if(!next){const x=clamp(last.x+Math.cos(direction)*step,minX,maxX),z=clamp(last.z+Math.sin(direction)*step,minZ,maxZ);if(Math.hypot(x-last.x,z-last.z)<1.5)break;next={x,z};}
   travel+=Math.hypot(next.x-last.x,next.z-last.z);
-  route.push({...next,width:width*(.76+P()*.62),energy:(f>=.7?.68:.42)+P()*(f>=.7?.32:.58)});
+  route.push({...next,width:width*(.76+P()*.62),energy:(f>=.7?.88:.42)+P()*(f>=.7?.12:.58)});
  }
  if(route.length<2){route.push({x:clamp(fall.x-8,minX,maxX),z:clamp(fall.z+8,minZ,maxZ),width,energy:.6});}
  route.reverse();
@@ -87,6 +87,7 @@ export function scenarioModel(r,context={}){
 }
 export function buildSite(T,r,context={}){
  const S=scenarioModel(r,context),{kind,half,coast,severity,route,width,fall}=S;
+ const FT=clamp((finite(r.fortitude)?r.fortitude:2)/10,0,1),fireFlames=[];
  // Dedicated profiles control the local scene independently of the recorded incident.
  const D={seed:hash(r.id+'|bespoke-scene-v1'),theme:kind==='offshore'?'detection':kind==='industrial'?'factory':kind==='agricultural'?'farm':kind==='woodland'?'woodland':'town',layout:'mixed-blocks',region:'unlocated',title:'Regional reconstruction',description:'Illustrative local environment.',blockX:1,blockZ:1,mainAxis:'x',mainOffset:0,roadFactor:1,openSpace:.14,heightFactor:1,traditionalShare:.45,treeFactor:1,fieldScale:1,reliefScale:1,waterScale:1,atmosphere:'clear daylight',sunAzimuth:2.2,sunHeight:.9,palette:0,detailDensity:.8,...context.design};
  const R=rng(D.seed),A=rng(hash(r.id+'|local-detail-v1')),siteFeatures=[],siteObstacles=[],landUse=[],animatedWater=[],ambientProps=[];
@@ -208,8 +209,8 @@ export function buildSite(T,r,context={}){
  }
  function onGround(x,z,fn){const old=elevation;elevation=heightAt(x,z);try{return fn();}finally{elevation=old;}}
  const pick=a=>a[Math.floor(R()*a.length)];
- function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*2.25+4))*energy);}return best;}
- function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*2.8+3))*.94)*noise*Math.min(1,.25+severity*1.25);}
+ function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*(2.25+1.4*FT*FT)+4))*energy);}return best;}
+ function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*(2.8+2.2*FT*FT)+3+FT*FT*FT*70))*.98)*noise*Math.min(1,.25+severity*1.25);}
  function tree(x,z,s=1){if(waterAt(x,z,1.2*s)||roadAt(x,z,1.5*s)||reliefTerrain&&slopeAt(x,z)>.85)return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&R()<(D.region==='subtropical'?.19:D.region==='northern'?.83:mountain?.76:.56),stretch=.76+R()*.47;cyl('trunk',x,s*1.55,z,.26*s,3.1*s);if(pine){const layers=3+Math.floor(R()*2),lean=(R()-.5)*.22;for(let j=0;j<layers;j++){const t=j/(layers-1),w=s*(3.4-2.4*t)*(.85+R()*.25);part('cone',R()<.53?'conifer2':'conifer',x+s*lean*j,s*(2.75+t*3.35)*stretch,z+s*lean*.6*j,w, s*(3.15-1.2*t)*stretch,w*(.86+R()*.28),R()*6,lean*.16);}}else{part('tree',pick(['leaf','leaf2']),x,s*3.5*stretch,z,3.7*s,4.35*s*stretch,3.65*s,R()*6);for(let j=0;j<3;j++){const a=R()*6.283;part('tree',pick(['leaf','leaf2']),x+Math.cos(a)*s*1.05,s*(2.85+R()*1.2)*stretch,z+Math.sin(a)*s*1.05,s*(1.8+R()*.9),s*(2.1+R()*.9),s*(2.0+R()*.7),R()*6);}}});}
  function lamp(x,z){cyl('steel',x,2.2,z,.17,4.4);box('steel',x+.55,4.3,z,1.3,.12,.2);box('ivory',x+1.05,4.19,z,.45,.12,.32);}
  function car(x,z,ry=0){const c=pick(['white','blue','tan','dark','red']),L=3.15+A()*1.5,W=1.42+A()*.46;box(c,x,.68,z,W,.88,L,ry);box('window',x,1.29,z,W*.89,.49,L*.48,ry);box(c,x,1.55,z,W*.86,.11,L*.40,ry);box('dark',x,.22,z,W*1.04,.40,L*.82,ry);}
@@ -500,7 +501,7 @@ export function buildSite(T,r,context={}){
    const w=1.2+weatherSeed()*(S.sea?10:3.8),d=.07+weatherSeed()*.13,k=p.length/3;p.push(x-w/2,y,z-d,x+w/2,y,z-d,x-w/2,y,z+d,x+w/2,y,z+d);ix.push(k,k+2,k+1,k+1,k+2,k+3);}
   const material=new T.MeshBasicMaterial({color:0xe0f3ef,transparent:true,opacity:.25,depthWrite:false,side:T.DoubleSide}),mesh=surfaceMesh('Ambient water surface glints',material,p,ix);if(mesh)animatedWater.push({material,phase:A()*6.283});addFeature('Modelled water surface variation');
  }
- function animateEnvironment(time){for(const w of animatedWater)w.material.opacity=.20+.09*Math.sin(time*.67+w.phase);for(const p of ambientProps)p.object.rotation.y=p.angle+Math.sin(time*.8+p.phase)*.12;}
+ function animateEnvironment(time){for(const fi of fireFlames){const k=.85+.3*Math.sin(time*5.3+fi.userData.ph)*Math.sin(time*2.1+fi.userData.ph*1.7);fi.scale.set(k*.95+.1,k,k*.95+.1);}for(const w of animatedWater)w.material.opacity=.20+.09*Math.sin(time*.67+w.phase);for(const p of ambientProps)p.object.rotation.y=p.angle+Math.sin(time*.8+p.phase)*.12;}
 
  // Small civilian environmental details give scale in street view. These are generic props, not new archive facts.
  if(!S.sea){
@@ -634,24 +635,23 @@ export function buildSite(T,r,context={}){
  }
  function placeRank(p,q,groupIndex=null){
   formations.push({unitId:p.id,yaw:q.yaw,x:q.x,z:q.z,groupIndex,slots:q.slots.map(a=>({...a}))});
-  for(const a of q.slots){allGround.push(a);if(a.kind==='vehicle'){batchLayer='vehicles';truck(a.x,a.z,q.yaw,a.index!==0);vehicles[vehicles.length-1].unitId=p.id;}else{batchLayer='personnel';member(p,a.index,a.x,a.z,walkHeightAt(a.x,a.z)+.08,q.yaw);members[members.length-1].unit=p.name+' · modelled squad '+(groupIndex+1);}}
+  for(const a of q.slots){allGround.push(a);if(a.kind==='vehicle'){batchLayer='vehicles';truck(a.x,a.z,q.yaw,a.index!==0);vehicles[vehicles.length-1].unitId=p.id;}else{batchLayer='personnel';member(p,a.index,a.x,a.z,walkHeightAt(a.x,a.z)+.08,q.yaw);members[members.length-1].unit=p.name+' · '+(q.label||'modelled squad '+(groupIndex+1));}}
  }
  function groundRank(p){
-  const groups=Math.ceil(p.count/4),base=Math.floor(p.count/groups),extra=p.count%groups;
-  const unitIndex=S.positions.indexOf(p),phase=(S.seed%360)*Math.PI/180+unitIndex*.63;
-  let index=0,first=null;
-  for(let g=0;g<groups;g++){
-   const count=base+(g<extra?1:0),angle=phase+g*Math.PI*2/groups;
-   const distance=22+severity*16+(unitIndex%3)*8+(g%2)*6;
-   const target={x:clamp(fall.x+Math.cos(angle)*distance,-half+9,Math.min(half-9,coast-12)),z:clamp(fall.z+Math.sin(angle)*distance,-half+9,half-9)};
-   const files=count===3?3:2,rows=Math.ceil(count/files),shape=[];
-   for(let j=0;j<count;j++)shape.push({kind:'member',index:index++,lx:(j%files-(Math.min(files,count)-1)/2)*1.55,lz:(Math.floor(j/files)-(rows-1)/2)*1.6,margin:.62,row:Math.floor(j/files),col:j%files});
-   const yaw=Math.round((angle+Math.PI/2)/(Math.PI/2))*Math.PI/2;
-   const q=reserveFormation(target,shape,yaw,g%3===1&&footprints.length>0)||reserveFormation(target,shape,yaw+Math.PI/2);
-   if(!q)throw Error('No open squad display surface: '+r.id);
-   placeRank(p,q,g);if(!first)first=q;
+  const unitIndex=S.positions.indexOf(p),phase=(S.seed%360)*Math.PI/180+unitIndex*1.05;
+  // Military structure: a command section behind a cordon of eight-person squads (two four-person fire teams in echelon), all facing the incident.
+  const hq=p.count>=12?2:0,rest=p.count-hq,squads=Math.max(1,Math.ceil(rest/8)),base=Math.floor(rest/squads),extra=rest%squads;
+  const lineR=clamp(Math.max(24+severity*20+(unitIndex%3)*9,width*.95+18+(unitIndex%3)*8),22,Math.max(24,half-30));
+  let index=0,first=null,g=0;
+  const place=(target,shape,label,nearB)=>{const yaw=Math.atan2(fall.x-target.x,fall.z-target.z),q=reserveFormation(target,shape,yaw,nearB)||reserveFormation(target,shape,yaw+Math.PI/2);if(!q)throw Error('No open squad display surface: '+r.id);q.label=label;placeRank(p,q,g++);if(!first)first=q;};
+  const at=(ang,rad)=>({x:clamp(fall.x+Math.cos(ang)*rad,-half+9,Math.min(half-9,coast-12)),z:clamp(fall.z+Math.sin(ang)*rad,-half+9,half-9)});
+  for(let s=0;s<squads;s++){
+   const n=base+(s<extra?1:0),tm=Math.ceil(n/2),shape=[];
+   for(let j=0;j<n;j++){const team=j<tm?0:1,k=team?j-tm:j,rank=k?Math.ceil(k/2):0;shape.push({kind:'member',index:index++,lx:(team?4.2:-4.2)+(k?(k%2?1:-1)*rank*1.7:0),lz:(k?-rank*1.5:0)+(k===0&&!team?.9:0),margin:.62});}
+   place(at(phase+(s-(squads-1)/2)*(18/lineR),lineR),shape,'modelled squad '+(s+1)+' · fire teams A/B',s%3===1&&footprints.length>0);
   }
-  p.x=first.x;p.z=first.z;p.yaw=first.yaw;p.squadCount=groups;
+  if(hq)place(at(phase,lineR+17),[{kind:'vehicle',index:0,lx:0,lz:-3.2,margin:3.8},{kind:'member',index:index++,lx:-2.8,lz:-.6,margin:.62},{kind:'member',index:index++,lx:2.8,lz:-.6,margin:.62}],'command section',false);
+  p.x=first.x;p.z=first.z;p.yaw=first.yaw;p.squadCount=squads+(hq?1:0);
   if(r.training&&p.id==='unit-0'){const available=members.filter(m=>m.unitId===p.id);for(let j=0;j<r.training.members.length;j++){const m=available[j];if(m){m.name=r.training.members[j].name;m.unit=r.training.squad;m.source='Named recruit in optional post-enlistment example; position modelled';}}const trainer=available[r.training.members.length];if(trainer){trainer.name=r.training.trainer;trainer.unit='Training · supervising instructor';trainer.source='Supervising instructor in optional field report; position modelled';}}
   const num=2+(p.count>=40?1:0),shape=Array.from({length:num},(_,j)=>({kind:'vehicle',index:j,lx:0,lz:(j-(num-1)/2)*9.4,margin:4.0}));
   const target={x:clamp(first.x+Math.cos(phase+.7)*11,-half+8,Math.min(half-8,coast-12)),z:clamp(first.z+Math.sin(phase+.7)*11,-half+8,half-8)};
@@ -688,7 +688,7 @@ export function buildSite(T,r,context={}){
  // A missing authority must not be silently replaced by KES.
  const authority=r.recovery_authority||null,isKES=!!authority&&/Kaid[oō]|\bKES\b/i.test(authority),recovery={available:!!authority&&!S.historical&&r.outcome==='neutralised',authority,isKES,members:recoveryMembers,vehicles:recoveryVehicles,point:null};
  if(recovery.available){
-  const workerCount=4+Math.round(severity*4)*2;
+  const workerCount=Math.min(40,6+Math.round(severity*8)*3+Math.round(FT*8));
   const p={id:'recovery',kind:'recovery',name:isKES?'KES · recovery team':authority,source:'Recorded recovery authority; illustrative post-clearance workforce',count:workerCount,isKES};
   batchLayer='recovery';
   function recoveryTruck(x,z,yaw,containment){
@@ -758,6 +758,14 @@ export function buildSite(T,r,context={}){
   for(let j=0;j<n;j++)for(let k=0;k<cols;k++){const q=j*(cols+1)+k;const ids=[q,q+cols+1,q+1,q+1,q+cols+1,q+cols+2];if(natural&&ids.some(i=>waterAt(p[i*3],p[i*3+2])))continue;ix.push(...ids);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();const area=new T.Mesh(g,new T.MeshBasicMaterial({color:0xed704f,transparent:true,opacity:(S.structuralDamage?.22:.12)*(a.energy+b.energy)/2,side:T.DoubleSide,depthWrite:false}));zone.add(area);}
   zone.add(ring(fall.x,fall.z,Math.max(1.8,width*1.35),0xff8c5f,.85));if(S.structuralDamage&&width>12)zone.add(ring(fall.x,fall.z,width*2.2,0xff8c5f,.36));damageLayer.add(zone);
+ if(S.structuralDamage&&FT>=.45){const RR=rng(hash(r.id+'|devastation')),dg=new T.Group(),dark=new T.MeshBasicMaterial({color:0x140c0a,transparent:true,opacity:.82,depthWrite:false}),glow=new T.MeshBasicMaterial({color:0xff6a1f,transparent:true,opacity:.92}),hot=new T.MeshBasicMaterial({color:0xffc247}),smoke=new T.MeshBasicMaterial({color:0x2a2a2d,transparent:true,opacity:.38,depthWrite:false});
+  const spot=()=>{const k=1+Math.floor(RR()*(route.length-1)),a=route[k-1],b=route[k],t=RR(),sp=Math.max(width,10)*(RR()-.5)*1.3,dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz)||1;return{x:a.x+dx*t-dz/L*sp,z:a.z+dz*t+dx/L*sp};};
+  for(let i=0;i<Math.round(4+FT*FT*30);i++){const p=spot();if(p.x>coast||waterAt(p.x,p.z,2))continue;const m=new T.Mesh(new T.CircleGeometry(2.5+RR()*(3+FT*FT*14),24),dark);m.rotation.x=-Math.PI/2;m.position.set(p.x,surfaceAt(p.x,p.z)+.14,p.z);dg.add(m);}
+  for(let i=0;i<Math.round(8+FT*FT*FT*90);i++){const p=spot();if(p.x>coast||waterAt(p.x,p.z,2))continue;const h=2+RR()*(3+FT*FT*8),y=surfaceAt(p.x,p.z),fl=new T.Mesh(new T.ConeGeometry(h*.34,h,7),glow);fl.position.set(p.x,y+h/2,p.z);fl.userData.ph=RR()*6.28;dg.add(fl);fireFlames.push(fl);
+   const c=new T.Mesh(new T.ConeGeometry(h*.17,h*.62,6),hot);c.position.set(p.x,y+h*.31,p.z);dg.add(c);
+   if(RR()<.38+FT*.3){const sm=new T.Mesh(new T.CylinderGeometry(h*.5,h*1.1,h*(5+RR()*7),10,1,true),smoke);sm.position.set(p.x,y+h*3.2,p.z);dg.add(sm);}}
+  if(FT>=.6)for(let i=1;i<=3;i++)zone.add(ring(fall.x,fall.z,width*(1.2+i*.9),0xff8c5f,.3/i));
+  damageLayer.add(dg);}
  }
  // Separate route overlay: visible in minor incidents even if there is no structural damage.
  // Draw a translucent underlay plus an arrowed dashed route on top of geometry for analytical readability.
