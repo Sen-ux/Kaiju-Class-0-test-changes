@@ -200,10 +200,10 @@ function updateGroupControls(){const toggles=[...$('#person-list').querySelector
 // Animate the outer panel, keeping card padding, borders and natural height intact.
 const groupAnimations=new WeakMap();
 function applyGroupExpansion(button,open){
-const group=button.dataset.group,target=document.getElementById(button.getAttribute('aria-controls'));if(!target||button.getAttribute('aria-expanded')===String(open))return;
+const group=button.dataset.group,target=document.getElementById(button.getAttribute('aria-controls')),standard=button.classList.contains('standard-family-header');if(!target||button.getAttribute('aria-expanded')===String(open))return;
 const start=target.hidden?0:target.getBoundingClientRect().height,opacity=target.hidden?.78:Number(getComputedStyle(target).opacity);
 const previous=groupAnimations.get(target);if(previous){groupAnimations.delete(target);previous.cancel();}
-setGroupExpanded(group,open);button.setAttribute('aria-expanded',String(open));button.closest('.personnel-group').classList.toggle('is-expanded',open);button.querySelector('.group-toggle-symbol').textContent=open?'−':'+';button.querySelector('.group-toggle-state').textContent=open?'COLLAPSE':'EXPAND';
+if(!standard)setGroupExpanded(group,open);button.setAttribute('aria-expanded',String(open));button.closest(standard?'.standard-family':'.personnel-group').classList.toggle('is-expanded',open);if(!standard){button.querySelector('.group-toggle-symbol').textContent=open?'−':'+';button.querySelector('.group-toggle-state').textContent=open?'COLLAPSE':'EXPAND';}
 if(!open&&target.contains(document.activeElement))button.focus({preventScroll:true});
 target.inert=!open;
 const finish=()=>{target.hidden=!open;target.classList.remove('is-sliding');};
@@ -255,9 +255,11 @@ function standardCard(r){
 function standardArmaments(){
  $('#standard-armament-list').innerHTML=standardFamilies.map(([category,code,label,sub])=>{
   const records=data.standardArmaments.filter(r=>r.category===category);
-  return '<details class="standard-family"><summary><span class="standard-family-code">'+esc(code)+'</span><span class="standard-family-copy"><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></span><span class="standard-family-count">'+String(records.length).padStart(2,'0')+' <small>FILES</small></span><span class="standard-family-toggle" aria-hidden="true"></span></summary><div class="standard-family-content"><div class="cards">'+records.map(standardCard).join('')+'</div></div></details>';
+  const panelId='standard-family-panel-'+code;
+  return '<section class="standard-family"><h3 class="standard-family-heading"><button type="button" class="standard-family-header" aria-expanded="false" aria-controls="'+panelId+'"><span class="standard-family-code">'+esc(code)+'</span><span class="standard-family-copy"><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></span><span class="standard-family-count">'+String(records.length).padStart(2,'0')+' <small>FILES</small></span><span class="standard-family-toggle" aria-hidden="true"></span></button></h3><div class="standard-family-panel" id="'+panelId+'" hidden inert><div class="standard-family-content"><div class="cards">'+records.map(standardCard).join('')+'</div></div></div></section>';
  }).join('');
 }
+$('#standard-armament-list').addEventListener('click',e=>{const b=e.target.closest('.standard-family-header');if(b)applyGroupExpansion(b,b.getAttribute('aria-expanded')!=='true');});
 function standardDossier(r){
  return spec([['Equipment family',r.category],['Type',r.type],['Issue classification',r.issue],['Configuration',r.variants],['Biological classification','Standard kaiju-derived equipment / non-Numbered Series']])+'<h3>Service overview</h3><p>'+esc(r.overview)+'</p><h3>Limitations &amp; authorisation</h3><p>'+esc(r.limitations)+'</p><h3>Recorded personnel examples</h3><p>'+esc(standardExamples(r))+'</p><p class="notice">Examples reference established personnel equipment descriptions. Catalogue families are not exclusive personal assignments. No fixed fortitude threshold or exceptional-core power is implied.</p>';
 }
