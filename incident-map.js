@@ -286,7 +286,18 @@
   }catch(e){loading=false;$('nk-loading').textContent='Incident register unavailable. Other world records remain accessible. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';retry.addEventListener('click',start);$('nk-loading').append(retry);console.error('NKIR',e);}
  }
  root.addEventListener('click',e=>{const t=e.target.closest('[data-nkir-id],[data-base],[data-training],[data-network],[data-mode],[data-view],[data-cluster],[data-filter-base]');if(!t||!root.contains(t))return;if(skipClick&&map.contains(t)){skipClick=false;return;}clickAction(t);});
- $('nk-terrain-level').addEventListener('input',e=>root.style.setProperty('--terrain',e.target.value/100));
+ const terrainLevel=$('nk-terrain-level'),terrainToggle=$('nk-terrain-on'),terrainValue=$('nk-terrain-value');
+ function syncTerrainBrightness(){
+  const value=Number(terrainLevel.value),min=Number(terrainLevel.min),max=Number(terrainLevel.max);
+  root.style.setProperty('--terrain',String(value/100));
+  terrainLevel.style.setProperty('--nk-bright-progress',((value-min)/(max-min)*100)+'%');
+  terrainValue.value=value+'%';
+  terrainLevel.setAttribute('aria-valuetext',value+' percent');
+  terrainLevel.disabled=!terrainToggle.checked;
+ }
+ terrainLevel.addEventListener('input',syncTerrainBrightness);
+ terrainToggle.addEventListener('change',syncTerrainBrightness);
+ syncTerrainBrightness();
  $('nk-clear-cluster').addEventListener('click',()=>list());
  $('nk-period').addEventListener('change',setDates);
  // Keep numeric year fields, presets and the two accessible native range sliders in sync.
