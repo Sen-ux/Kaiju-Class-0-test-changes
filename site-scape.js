@@ -108,56 +108,97 @@ export function buildSite(T,r,context={}){
  }
  const box=(k,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>part('box',k,x,y,z,w,h,d,ry,rz,rx);
  const cyl=(k,x,y,z,w,h,d=w,ry=0,rz=0)=>part('cyl',k,x,y,z,w,h,d,ry,rz);
- const flat=(k,x,z,w,d,y=.02,angle=0)=>box(k,x,y-.025+(elevation===0?heightAt(x,z):0),z,w,.05,d,angle);
- // Regional landform context; elevations and freshwater geometry are illustrative, not measured.
+ const flat=(k,x,z,w,d,y=.02,angle=0)=>{if(natural&&['burnt','soilDark','rice','field','soil','grass','grass2','wet','shadow','walk'].includes(k))return drapePatch(k,x,z,w,d,Math.max(.035,y),angle);return box(k,x,y-.025+(elevation===0?heightAt(x,z):0),z,w,.05,d,angle);};
+ // Smooth, coherent procedural landforms. No measured DEM is implied.
  const natural=['woodland','agricultural','rural'].includes(kind),mountain=S.terrainClass==='mountainous',hills=S.terrainClass==='hills',reliefTerrain=mountain||hills||kind==='woodland'||kind==='rural';
- const hillSeed=(S.seed%997)/997*6.283,W=rng(hash(r.id+'|freshwater-v1')),waterFeatures=[];
+ const hillSeed=(S.seed%997)/997*6.283,W=rng(hash(r.id+'|freshwater-v2')),H=rng(hash(r.id+'|landforms-v2')),waterFeatures=[];
  const hint=((r.location||'')+' '+(r.environment||[]).join(' ')).toLowerCase(),lakeHint=/\blake\b|reservoir|lakeside/.test(hint),riverHint=/\briver\b|riverbank|floodplain|waterway/.test(hint);
  const freshwater=natural||(!S.sea&&kind!=='coastal'&&(lakeHint||riverHint));
- // Only regional land use / recorded water context determines which generic natural features appear.
  const riverOn=freshwater&&(kind==='agricultural'||riverHint||!lakeHint&&W()<(kind==='woodland'?.74:.62));
  const lakeOn=freshwater&&(lakeHint||(!riverOn&&W()<.75)||(kind==='agricultural'&&W()<.22));
- const side=W()<.5?-1:1,rx=side*half*(.34+W()*.18),amp=half*.11,riverWidth=kind==='agricultural'?8+W()*5:10+W()*8,phase=W()*6.283;
- const riverX=z=>rx+amp*Math.sin(z/(half*.65)+phase)+amp*.24*Math.sin(z/(half*.22)-phase);
- const lake={x:-side*half*.52,z:half*(.27+W()*.23),rx:half*(.14+W()*.06),rz:half*(.12+W()*.07)};
- function waterDistance(x,z){
-  let d=Infinity;if(riverOn)d=Math.min(d,Math.abs(x-riverX(z))-riverWidth/2);
-  if(lakeOn){const u=Math.hypot((x-lake.x)/lake.rx,(z-lake.z)/lake.rz);d=Math.min(d,(u-1)*Math.min(lake.rx,lake.rz));}return d;
- }
+ const side=W()<.5?-1:1,rx=side*half*(.27+W()*.11),amp=half*.12,riverWidth=kind==='agricultural'?8+W()*5:9+W()*7,phase=W()*6.283;
+ const riverX=z=>rx+amp*Math.sin(z/(half*.77)+phase)+amp*.16*Math.sin(z/(half*.29)-phase);
+ const riverHalf=z=>riverWidth*.5*(1+.13*Math.sin(z/(half*.37)+phase)+.07*Math.cos(z/(half*.17)));
+ const riverY=z=>.18+.0015*(z+half*2.6);
+ const lake={x:-side*half*.53,z:half*(.27+W()*.23),rx:half*(.14+W()*.06),rz:half*(.12+W()*.07)};
+ const lakeY=riverOn?riverY(lake.z):.24;
+ const lakeRadius=a=>1+.09*Math.sin(a*3+phase)+.055*Math.cos(a*5-phase);
+ function lakeDistance(x,z){const u=(x-lake.x)/lake.rx,v=(z-lake.z)/lake.rz;return (Math.hypot(u,v)/lakeRadius(Math.atan2(v,u))-1)*Math.min(lake.rx,lake.rz);}
+ function riverDistance(x,z){return Math.abs(x-riverX(z))-riverHalf(z);}
+ function waterDistance(x,z){return Math.min(riverOn?riverDistance(x,z):Infinity,lakeOn?lakeDistance(x,z):Infinity);}
  const waterAt=(x,z,margin=0)=>waterDistance(x,z)<margin;
+ const waterLevel=(x,z)=>lakeOn&&lakeDistance(x,z)<(riverOn?riverDistance(x,z):Infinity)?lakeY:riverOn?riverY(z):0;
  const plotDry=(x,z,w,d,margin=1)=>[[-1,-1],[-1,0],[-1,1],[0,-1],[0,0],[0,1],[1,-1],[1,0],[1,1]].every(([i,j])=>!waterAt(x+i*w/2,z+j*d/2,margin));
- if(riverOn)waterFeatures.push({id:'river',name:kind==='agricultural'?'River / irrigation source':'River',x:riverX(0),z:0,description:'Illustrative regional freshwater course; exact river geometry not surveyed.'});
- if(lakeOn)waterFeatures.push({id:'lake',name:kind==='agricultural'?'Farm reservoir / pond':'Lake / inland water',x:lake.x,z:lake.z,description:'Illustrative freshwater basin; exact shoreline and depth are not recorded.'});
- // Smooth valley with multiple broad ridges, foothills and smaller surface features.
- const terrainAngle=hillSeed*.71,tc=Math.cos(terrainAngle),ts=Math.sin(terrainAngle);
- const ampLocal=mountain?Math.min(92,half*.58):hills?Math.min(45,half*.28):kind==='woodland'?Math.min(29,half*.19):kind==='rural'?9:kind==='agricultural'?1.1:0;
- const ampOuter=mountain?Math.min(225,half*1.3):hills?Math.min(105,half*.72):kind==='woodland'?Math.min(72,half*.48):kind==='rural'?22:kind==='agricultural'?4:0;
- const ridge=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
- function heightAt(x,z){
+ if(riverOn)waterFeatures.push({id:'river',name:kind==='agricultural'?'River / irrigation source':'River',x:riverX(0),z:0,description:'Illustrative meandering freshwater course and broad natural valley; not surveyed.'});
+ if(lakeOn)waterFeatures.push({id:'lake',name:kind==='agricultural'?'Farm reservoir / pond':'Lake / inland water',x:lake.x,z:lake.z,description:'Illustrative irregular freshwater basin; exact shoreline and depth are not recorded.'});
+ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+ const ampLocal=mountain?Math.min(49,half*.24):hills?Math.min(27,half*.15):kind==='woodland'?Math.min(17,half*.10):kind==='rural'?5.5:kind==='agricultural'?1.0:0;
+ const ampOuter=mountain?Math.min(175,half*.86):hills?Math.min(83,half*.47):kind==='woodland'?Math.min(56,half*.32):kind==='rural'?15:kind==='agricultural'?3:0;
+ // Overlapping broad, irregular ellipsoidal peaks with smooth saddles and foothills.
+ const peaks=Array.from({length:9},(_,i)=>{
+  const a=i*Math.PI*2/9+(H()-.5)*.72,dist=half*(i%3===0?.85+H()*.34:1.25+H()*.85),rot=H()*Math.PI;
+  return {x:Math.cos(a)*dist,z:Math.sin(a)*dist,c:Math.cos(rot),s:Math.sin(rot),w:half*(.58+H()*.62),d:half*(.66+H()*.8),h:.55+H()*.55};
+ });
+ function rawHeight(x,z){
   if(S.shoreType==='distant'&&!S.sea&&x>=S.backgroundCoast)return 0;
   if(!natural&&!freshwater)return 0;
-  const u=(x-fall.x)*tc+(z-fall.z)*ts,v=-(x-fall.x)*ts+(z-fall.z)*tc;
-  const a=Math.hypot(u,v),edge=clamp((a-half*.69)/(half*1.27),0,1);
-  const valley=u-Math.sin(v/(half*.70)+hillSeed)*half*.095;
-  const sideRidges=ridge(valley,half*.48,half*.23)*(.68+.32*Math.sin(v/(half*.62)+hillSeed)**2)+ridge(valley,-half*.57,half*.29)*(.65+.35*Math.cos(v/(half*.49)-hillSeed)**2);
-  const roll=.5+.24*Math.sin(u*.025+hillSeed)+.17*Math.cos(v*.024-hillSeed)+.08*Math.sin((u+v)*.041);
-  const outer=.33+.26*Math.sin(u/(half*.55)+hillSeed)**2+.23*Math.cos(v/(half*.61)-hillSeed)**2+.18*Math.sin((u-v)/(half*.39))**2;
-  const relief=Math.max(0,ampLocal*(reliefTerrain?sideRidges*.79+roll*.21:roll)+ampOuter*edge*outer);
-  let land=relief;
-  if(S.shoreType==='distant'&&!S.sea)land*=clamp((S.backgroundCoast-x)/35,0,1);
-  if(riverOn||lakeOn){const d=waterDistance(x,z),blend=clamp((d-1)/(kind==='agricultural'?7:25),0,1);return d<0?-.9-.4*Math.min(1,-d/5):land*blend;}
+  const radial=Math.hypot(x,z),edge=smooth((radial-half*.94)/(half*1.35));
+  const u=x/half,v=z/half;
+  const rolls=.45+.15*Math.sin(u*3.4+hillSeed)+.13*Math.cos(v*3.1-hillSeed)+.12*Math.sin(u*2.8+v*2.1)+.06*Math.cos(u*7.1-v*4.2+hillSeed);
+  let peak=0;for(const p of peaks){const dx=x-p.x,dz=z-p.z,a=(dx*p.c+dz*p.s)/p.w,b=(-dx*p.s+dz*p.c)/p.d;peak+=p.h*Math.exp(-(a*a+b*b));}
+  const ridges=1-Math.exp(-peak*.67);
+  let land=Math.max(0,ampLocal*(rolls*.63+ridges*.82)+ampOuter*edge*ridges);
+  // Form the entire drainage valley gradually, not a deep slot cut into an unrelated highland.
+  if(riverOn){const d=riverDistance(x,z),y=riverY(z);
+   if(d<=0)return y-.05-1.08*smooth(-d/Math.max(1,riverHalf(z)));
+   const floodplain=kind==='agricultural'?half*.19:half*.23,shoulder=kind==='agricultural'?half*.48:half*1.35;
+   const bank=.26*smooth(d/3)+.42*smooth(d/Math.max(5,floodplain));
+   const rise=smooth((d-floodplain*.32)/shoulder);
+   land=y+bank+Math.max(0,land-y-bank)*rise;
+  }
+  if(lakeOn){const d=lakeDistance(x,z);if(d<=0)return lakeY-.05-1.18*smooth(-d/Math.min(lake.rx,lake.rz));const bank=lakeY+.25*smooth(d/3);land=bank+Math.max(0,land-bank)*smooth(d/(kind==='agricultural'?half*.32:half*1.15));}
+  if(S.shoreType==='distant'&&!S.sea)land*=smooth((S.backgroundCoast-x)/Math.max(35,half*.4));
   return land;
  }
- const surfaceAt=(x,z)=>waterAt(x,z)?Math.max(.12,heightAt(x,z)):heightAt(x,z);
-
+ // Cache the actual triangulated surface and interpolate the same triangles for every object.
+ const terrainAxis=[],terrainExtent=half*2.6,terrainInner=half*1.12,innerN=Math.ceil(terrainInner/2.5),outerN=Math.max(18,Math.ceil((terrainExtent-terrainInner)/9));
+ for(let i=outerN;i>0;i--)terrainAxis.push(-terrainInner-(terrainExtent-terrainInner)*i/outerN);
+ for(let i=-innerN;i<=innerN;i++)terrainAxis.push(terrainInner*i/innerN);
+ for(let i=1;i<=outerN;i++)terrainAxis.push(terrainInner+(terrainExtent-terrainInner)*i/outerN);
+ const gridN=terrainAxis.length,terrainHeights=natural||freshwater?new Float32Array(gridN*gridN):null;
+ if(terrainHeights)for(let j=0;j<gridN;j++)for(let i=0;i<gridN;i++)terrainHeights[j*gridN+i]=rawHeight(terrainAxis[i],terrainAxis[j]);
+ function gridIndex(x){let lo=0,hi=gridN-1;while(hi-lo>1){const m=(lo+hi)>>1;if(terrainAxis[m]<=x)lo=m;else hi=m;}return lo;}
+ function heightAt(x,z){
+  if(!terrainHeights)return 0;
+  if(Math.abs(x)>terrainExtent||Math.abs(z)>terrainExtent)return rawHeight(x,z);
+  const i=gridIndex(x),j=gridIndex(z),u=clamp((x-terrainAxis[i])/(terrainAxis[i+1]-terrainAxis[i]),0,1),v=clamp((z-terrainAxis[j])/(terrainAxis[j+1]-terrainAxis[j]),0,1),k=j*gridN+i;
+  const a=terrainHeights[k],b=terrainHeights[k+1],c=terrainHeights[k+gridN],d=terrainHeights[k+gridN+1];
+  return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+ }
+ const slopeAt=(x,z)=>Math.hypot(heightAt(x+1,z)-heightAt(x-1,z),heightAt(x,z+1)-heightAt(x,z-1))/2;
+ const groundSurface=(x,z)=>waterAt(x,z)?Math.max(waterLevel(x,z),heightAt(x,z)):heightAt(x,z);
+ const roadPlans=[],bridges=[],terrainPatches=new Map();
+ function roadAt(x,z,margin=0){let best=null;for(const road of roadPlans){
+  // Curves are monotonic along their principal axis; inspect only neighbouring segments.
+  const t=road.axis==='x'?x:z;if(t<road.min-road.width-margin||t>road.max+road.width+margin)continue;const j=clamp(Math.floor((t-road.min)/(road.max-road.min)*(road.points.length-1)),0,road.points.length-2);
+  for(let i=Math.max(0,j-3);i<=Math.min(road.points.length-2,j+3);i++){const a=road.points[i],b=road.points[i+1],dx=b.x-a.x,dz=b.z-a.z,u=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),d=Math.hypot(x-a.x-dx*u,z-a.z-dz*u);if(d<=road.width/2+margin){const y=a.y+(b.y-a.y)*u;if(!best||y>best.y+.02||Math.abs(y-best.y)<=.02&&d<best.distance)best={distance:d,y,bridge:!!(a.bridge&&b.bridge)};}}
+ }return best;}
+ const walkHeightAt=(x,z)=>Math.max(groundSurface(x,z),roadAt(x,z)?.y??-Infinity);
+ const surfaceAt=groundSurface;
+ function drapePatch(k,x,z,w,d,y,a=0){
+  let p=terrainPatches.get(k);if(!p){p={positions:[],indices:[]};terrainPatches.set(k,p);}
+  const nx=clamp(Math.ceil(w/1.6),1,32),nz=clamp(Math.ceil(d/1.6),1,32),start=p.positions.length/3,c=Math.cos(a),sn=Math.sin(a);
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const dx=(i/nx-.5)*w,dz=(j/nz-.5)*d,xx=x+dx*c+dz*sn,zz=z-dx*sn+dz*c;p.positions.push(xx,(k==='burnt'?walkHeightAt(xx,zz):heightAt(xx,zz))+y,zz);}
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const q=start+j*(nx+1)+i;p.indices.push(q,q+nx+1,q+1,q+1,q+nx+1,q+nx+2);}
+ }
  function onGround(x,z,fn){const old=elevation;elevation=heightAt(x,z);try{return fn();}finally{elevation=old;}}
  const pick=a=>a[Math.floor(R()*a.length)];
  function trackImpact(x,z){let best=0;for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1),dist=Math.hypot(x-a.x-dx*t,z-a.z-dz*t),w=a.width+(b.width-a.width)*t,energy=a.energy+(b.energy-a.energy)*t;best=Math.max(best,Math.max(0,1-dist/(w*2.25+4))*energy);}return best;}
  function impact(x,z){if(!S.damage||x>coast)return 0;const core=Math.hypot(x-fall.x,z-fall.z),noise=.88+R()*.36;return Math.max(trackImpact(x,z),Math.max(0,1-core/(width*2.8+3))*.94)*noise*Math.min(1,.25+severity*1.25);}
- function tree(x,z,s=1){if(waterAt(x,z,1.2*s))return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain||R()<.55);cyl('trunk',x,s*1.6,z,.30*s,3.2*s);if(pine){for(let j=0;j<3;j++)part('cone',j===1?'conifer2':'conifer',x,s*(3.2+j*1.05),z,s*(3.5-j*.8),s*(3.1-j*.4),s*(3.5-j*.8),R()*6);}else{part('tree',pick(['leaf','leaf2']),x,s*3.55,z,3.8*s,4.4*s,3.8*s,R()*6);part('tree','leaf2',x+.7*s,s*3,z-.6*s,2.8*s,2.6*s,2.8*s);}});}
+ function tree(x,z,s=1){if(waterAt(x,z,1.2*s)||roadAt(x,z,1.5*s)||reliefTerrain&&slopeAt(x,z)>.85)return;trees.push({x,z,r:.28*s});onGround(x,z,()=>{const pine=kind==='woodland'&&(mountain?R()<.76:R()<.56),stretch=.76+R()*.47;cyl('trunk',x,s*1.55,z,.26*s,3.1*s);if(pine){const layers=3+Math.floor(R()*2),lean=(R()-.5)*.22;for(let j=0;j<layers;j++){const t=j/(layers-1),w=s*(3.4-2.4*t)*(.85+R()*.25);part('cone',R()<.53?'conifer2':'conifer',x+s*lean*j,s*(2.75+t*3.35)*stretch,z+s*lean*.6*j,w, s*(3.15-1.2*t)*stretch,w*(.86+R()*.28),R()*6,lean*.16);}}else{part('tree',pick(['leaf','leaf2']),x,s*3.5*stretch,z,3.7*s,4.35*s*stretch,3.65*s,R()*6);for(let j=0;j<3;j++){const a=R()*6.283;part('tree',pick(['leaf','leaf2']),x+Math.cos(a)*s*1.05,s*(2.85+R()*1.2)*stretch,z+Math.sin(a)*s*1.05,s*(1.8+R()*.9),s*(2.1+R()*.9),s*(2.0+R()*.7),R()*6);}}});}
  function lamp(x,z){cyl('steel',x,2.2,z,.17,4.4);box('steel',x+.55,4.3,z,1.3,.12,.2);box('ivory',x+1.05,4.19,z,.45,.12,.32);}
  function car(x,z,ry=0){box(pick(['white','blue','tan','dark','red']),x,.66,z,1.75,1.0,3.8,ry);box('window',x,1.38,z,1.55,.52,1.9,ry);box('dark',x,.24,z,1.83,.38,3.1,ry);}
- function debris(x,z,w,d,n){for(let j=0;j<n;j++){const a=R()*6.283,rr=R()*.8+.2;part('rubble',pick(['rubble','stone','broken','burnt']),x+Math.cos(a)*w*rr,.2+R()*.26,z+Math.sin(a)*d*rr,.4+R()*1.7,.35+R()*.9,.4+R()*1.5,R()*6,.25*R());}}
+ function debris(x,z,w,d,n){for(let j=0;j<n;j++){const a=R()*6.283,rr=R()*.8+.2,xx=x+Math.cos(a)*w*rr,zz=z+Math.sin(a)*d*rr,k=pick(['rubble','stone','broken','burnt']),rw=.4+R()*1.7,rh=.35+R()*.9,rd=.4+R()*1.5,ry=R()*6,rz=.25*R();if(waterAt(xx,zz))continue;const yy=natural?walkHeightAt(xx,zz)-elevation+rh*.37:.2+R()*.26;part('rubble',k,xx,yy,zz,rw,rh,rd,ry,rz);}}
  function facades(x,z,w,d,h,type){
   const floors=Math.max(1,Math.floor(h/3.1)),cols=Math.max(1,Math.floor(w/2.9)),sideCols=Math.max(1,Math.floor(d/3.1));
   if(type==='house'||type==='traditional'){for(const s of [-1,1]){box('window',x+s*w*.23,h*.57,z+d/2+.035,w*.21,h*.29,.09);box('frame',x+s*w*.23,h*.37,z+d/2+.08,w*.25,.11,.17);}box('dark',x,h*.25,z+d/2+.045,.95,h*.5,.10);return;}
@@ -174,7 +215,7 @@ export function buildSite(T,r,context={}){
   }
  }
  function building(x,z,w,d,h,type){
-  if(!plotDry(x,z,w,d,2))return;
+  if(!plotDry(x,z,w,d,2)||natural&&roadAt(x,z,Math.hypot(w,d)*.55))return;
   if(!reliefTerrain)return onGround(x,z,()=>buildingLevel(x,z,w,d,h,type));
   const corners=[heightAt(x,z)];for(const dx of [-1,1])for(const dz of [-1,1])corners.push(heightAt(x+dx*w/2,z+dz*d/2));
   const high=Math.max(...corners),low=Math.min(...corners);if(high-low>4.5)return;
@@ -210,20 +251,15 @@ export function buildSite(T,r,context={}){
  }
  // Location-informed architecture and landscape. Only regional source data are used.
  const ground=kind==='offshore'?'water':natural?'grass2':'earth';
- if(natural||freshwater){
-  // Actual indexed 3D terrain, with finer triangles in the browsable district and coarser distant mountains.
-  const extent=half*2.6,inner=half*1.08,axis=[],innerN=Math.ceil(inner/3.5),outerN=Math.max(16,Math.ceil((extent-inner)/11));
-  for(let i=outerN;i>0;i--)axis.push(-inner-(extent-inner)*i/outerN);
-  for(let i=-innerN;i<=innerN;i++)axis.push(inner*i/innerN);
-  for(let i=1;i<=outerN;i++)axis.push(inner+(extent-inner)*i/outerN);
-  const n=axis.length,pos=new Float32Array(n*n*3),col=new Float32Array(n*n*3),indices=[],colour=new T.Color();
-  const low=new T.Color(0x708a64),dark=new T.Color(0x425f46),rock=new T.Color(0x8d8f83),bank=new T.Color(0x98947c);
-  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=axis[i],z=axis[j],y=heightAt(x,z),k=(j*n+i)*3;pos[k]=x;pos[k+1]=y-.045;pos[k+2]=z;
-   const texture=clamp(.48+.20*Math.sin(x*.09+hillSeed)+.19*Math.cos(z*.075-hillSeed)+.10*Math.sin((x-z)*.17),0,1);
-   const slope=Math.hypot(heightAt(x+2,z)-y,heightAt(x,z+2)-y)/2;
+ if(terrainHeights){
+  const n=gridN,pos=new Float32Array(n*n*3),col=new Float32Array(n*n*3),indices=[],colour=new T.Color();
+  const low=new T.Color(0x778e66),dark=new T.Color(0x455f42),rock=new T.Color(0x96978a),bank=new T.Color(0xa09a80);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=terrainAxis[i],z=terrainAxis[j],y=terrainHeights[j*n+i],k=(j*n+i)*3;pos[k]=x;pos[k+1]=y;pos[k+2]=z;
+   const texture=clamp(.48+.16*Math.sin(x*.043+hillSeed)+.12*Math.cos(z*.038-hillSeed)+.08*Math.sin((x-z)*.13)+.045*Math.cos(x*.23+z*.19),0,1);
+   const slope=slopeAt(x,z);
    colour.copy(dark).lerp(low,texture);
-   if(reliefTerrain)colour.lerp(rock,clamp((slope-.29)*1.0+(y-ampLocal*.9)/Math.max(40,ampOuter)*.36,0,.68));
-   if(waterDistance(x,z)<3)colour.lerp(bank,.88);col[k]=colour.r;col[k+1]=colour.g;col[k+2]=colour.b;
+   if(reliefTerrain)colour.lerp(rock,clamp((slope-.38)*.85+(y-ampLocal*1.15)/Math.max(55,ampOuter)*.26,0,.57));
+   if(waterDistance(x,z)<4)colour.lerp(bank,1-smooth((waterDistance(x,z)+.5)/4.5));col[k]=colour.r;col[k+1]=colour.g;col[k+2]=colour.b;
    if(i<n-1&&j<n-1){const a=j*n+i;indices.push(a,a+n,a+1,a+1,a+n,a+n+1);}
   }
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(col,3));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -232,12 +268,12 @@ export function buildSite(T,r,context={}){
  // Water sits in a carved channel or basin, with a visible bank transition.
  const waterMat=new T.MeshStandardMaterial({color:0x4d8292,roughness:.38,metalness:.08,side:T.DoubleSide});
  if(riverOn){const pos=[],indices=[],start=-half*2.55,end=half*2.55,steps=Math.ceil((end-start)/3.5);
-  for(let i=0;i<=steps;i++){const z=start+(end-start)*i/steps,x=riverX(z),w=riverWidth/2;
-   pos.push(x-w,.11,z,x+w,.11,z);if(i<steps){const j=i*2;indices.push(j,j+2,j+1,j+1,j+2,j+3);}}
+  for(let i=0;i<=steps;i++){const z=start+(end-start)*i/steps,x=riverX(z),w=riverHalf(z),y=riverY(z);
+   pos.push(x-w,y,z,x+w,y,z);if(i<steps){const j=i*2;indices.push(j,j+2,j+1,j+1,j+2,j+3);}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(indices);g.computeVertexNormals();const m=new T.Mesh(g,waterMat);m.name='Illustrative freshwater river';m.receiveShadow=true;objects.add(m);
-  for(let i=0;i<Math.ceil(half/2);i++){const z=(W()-.5)*half*4,x=riverX(z)+(W()-.5)*riverWidth*.72;box('foam',x,.125,z,1+W()*2,.015,.09,W()*.4);}
+  for(let i=0;i<Math.ceil(half/2);i++){const z=(W()-.5)*half*4,x=riverX(z)+(W()-.5)*riverHalf(z)*1.44;box('foam',x,riverY(z)+.018,z,1+W()*2,.015,.09,W()*.4);}
  }
- if(lakeOn){const g=new T.CircleGeometry(1,80);g.rotateX(-Math.PI/2);g.scale(lake.rx,1,lake.rz);const m=new T.Mesh(g,waterMat);m.position.set(lake.x,.12,lake.z);m.name='Illustrative freshwater basin';m.receiveShadow=true;objects.add(m);}
+ if(lakeOn){const p=[lake.x,lakeY,lake.z],ix=[];for(let i=0;i<96;i++){const a=i*Math.PI*2/96,r=lakeRadius(a);p.push(lake.x+Math.cos(a)*lake.rx*r,lakeY,lake.z+Math.sin(a)*lake.rz*r);ix.push(0,(i+1)%96+1,i+1);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();const m=new T.Mesh(g,waterMat);m.name='Illustrative freshwater basin';m.receiveShadow=true;objects.add(m);}
 
  const built=kind==='urban'||kind==='industrial'||kind==='coastal'||kind==='residential'||kind==='regional';
  const harbour=S.harbour;
@@ -287,47 +323,107 @@ export function buildSite(T,r,context={}){
   // Background urban fabric continues beyond the main site, rather than ending at a blank grid.
   if(metro||kind==='urban'){for(let i=0;i<38;i++){const a=R()*6.283,d=half*(1.05+R()*.9),x=Math.cos(a)*d,z=Math.sin(a)*d;if(x>coast-12||S.shoreNearby&&kind!=='coastal'&&x>S.backgroundCoast-12)continue;const h=metro?12+R()*48:5+R()*17,w=9+R()*16,dd=9+R()*18;box(pick(['concrete','stone','dark','ivory']),x,h/2,z,w,h,dd);box('roof',x,h+.2,z,w*1.025,.4,dd*1.025);}}
  }
- // Drape lane surfaces onto the same terrain heights used by the ground mesh.
- let lanePositions=[],laneIndices=[];
- function terrainPatch(k,x,z,w,d,y,a){
-  const c=Math.cos(a),sn=Math.sin(a),ix=lanePositions.length/3;
-  for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){const dx=(i/2-.5)*w,dz=(j/2-.5)*d,xx=x+dx*c+dz*sn,zz=z-dx*sn+dz*c;lanePositions.push(xx,surfaceAt(xx,zz)+y,zz);}
-  for(let j=0;j<2;j++)for(let i=0;i<2;i++){const q=ix+j*3+i;laneIndices.push(q,q+3,q+1,q+1,q+3,q+4);}
+ // Continuous, gently curving road ribbons and actual supported bridge decks.
+ function surfaceMesh(name,material,positions,indices,parent=objects){
+  if(!positions.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();const m=new T.Mesh(g,material);m.name=name;m.receiveShadow=true;parent.add(m);return m;
+ }
+ function strip(points,lateralA,lateralB,verticalA,verticalB,name,material,from=0,to=points.length-1){
+  const p=[],ix=[];for(let i=from;i<=to;i++){const a=points[i];p.push(a.x+a.nx*lateralA,a.y+verticalA,a.z+a.nz*lateralA,a.x+a.nx*lateralB,a.y+verticalB,a.z+a.nz*lateralB);if(i<to){const q=(i-from)*2;ix.push(q,q+2,q+1,q+1,q+2,q+3);}}
+  const m=surfaceMesh(name,material,p,ix);if(m)m.material.side=T.DoubleSide;return m;
+ }
+ function makeRoad(axis,curve,width,min=-half,max=half){
+  const n=Math.max(2,Math.ceil((max-min)/2)),points=[];
+  for(let i=0;i<=n;i++){const t=min+(max-min)*i/n,q=curve(t),x=axis==='x'?t:q,z=axis==='x'?q:t;points.push({x,z,y:0,bridge:false});}
+  for(let i=0;i<=n;i++){const a=points[i],p=points[Math.max(0,i-1)],q=points[Math.min(n,i+1)],dx=q.x-p.x,dz=q.z-p.z,L=Math.hypot(dx,dz)||1;a.nx=-dz/L;a.nz=dx/L;
+   const w=width*.5;a.ground=Math.max(heightAt(a.x,a.z),heightAt(a.x+a.nx*w,a.z+a.nz*w),heightAt(a.x-a.nx*w,a.z-a.nz*w), (roadAt(a.x,a.z)?.y??-Infinity)-.13);a.y=a.ground+.13;
+   a.wet=[-w,0,w].some(d=>waterAt(a.x+a.nx*d,a.z+a.nz*d,1.4));
+  }
+  // A modest raised roadbed fills small grade variations instead of letting the road cut through the mesh.
+  for(let i=0;i<=n;i++){const a=points[i];if(!a.wet){let sum=0,weight=0;for(let j=-3;j<=3;j++){const b=points[clamp(i+j,0,n)],w=4-Math.abs(j);sum+=b.ground*w;weight+=w;}a.y=Math.max(a.y,sum/weight+.10);}}
+  // Limit abrupt grade changes on dry approaches; shoulders below support the modest fill.
+  for(const direction of [1,-1])for(let k=direction===1?1:n-1;k>=0&&k<=n;k+=direction){const a=points[k],b=points[k-direction];if(!a.wet&&!b.wet)a.y=Math.max(a.y,b.y-.19*Math.hypot(a.x-b.x,a.z-b.z));}
+  let i=0;while(i<=n){
+   if(!points[i].wet){i++;continue;}let j=i;while(j<n&&points[j+1].wet)j++;
+   const start=Math.max(0,i-2),end=Math.min(n,j+2);
+   const span=points.slice(start,end+1),deck=Math.max(...span.map(p=>Math.max(p.ground+.20,waterLevel(p.x,p.z)+1.10)));
+   // One continuous deck spanning both banks, with smoothly graded approaches.
+   for(let k=start;k<=end;k++){points[k].y=deck;points[k].bridge=true;}
+   const ramp=Math.max(5,Math.ceil(Math.max(deck-points[start].ground,deck-points[end].ground)/.17/2));
+   for(let d=1;d<=Math.min(16,ramp);d++){const t=smooth(1-d/(Math.min(16,ramp)+1));for(const k of [start-d,end+d])if(k>=0&&k<=n&&!points[k].bridge)points[k].y=Math.max(points[k].y,points[k].y+(deck-points[k].y)*t);}
+   const spanLength=span.slice(1).reduce((sum,p,k)=>sum+Math.hypot(p.x-span[k].x,p.z-span[k].z),0);
+   bridges.push({axis,start,end,spanLength,deckY:deck,x:points[Math.floor((start+end)/2)].x,z:points[Math.floor((start+end)/2)].z});
+   strip(points,-width*.58,width*.58,-.06,-.06,'Bridge structural deck',mat('concrete'),start,end);
+   for(const side of [-1,1]){
+    strip(points,side*width*.55,side*width*.55,-.49,.02,'Bridge deck fascia',mat('concrete'),start,end);
+    strip(points,side*width*.54,side*width*.54,.08,.78,'Bridge parapet',mat('rail'),start,end);
+   }
+   // Abutments connect the deck to dry banks; longer spans have occasional supports.
+   for(const k of [start,end]){const p=points[k],base=Math.min(heightAt(p.x,p.z),heightAt(p.x+p.nx*width*.52,p.z+p.nz*width*.52),heightAt(p.x-p.nx*width*.52,p.z-p.nz*width*.52)),h=Math.max(.45,deck-base);box('concrete',p.x,deck-h*.5-.06,p.z,width*1.12,h,1.8,Math.atan2(p.nx,p.nz)+Math.PI/2);}
+   if(spanLength>20)for(let k=start+Math.ceil((end-start)/3);k<end-2;k+=Math.max(6,Math.floor((end-start)/3))){const p=points[k],base=heightAt(p.x,p.z)-.25,h=Math.max(.5,deck-base-.3);for(const d of [-width*.24,width*.24])cyl('concrete',p.x+p.nx*d,base+h/2,p.z+p.nz*d,.75,h);}
+   i=end+1;
+  }
+  strip(points,-width*.5,width*.5,0,0,'Continuous countryside road',mat('street'));
+  // Raised shoulders join the road edge to the actual ground rather than floating above slopes.
+  const shoulders=[],indices=[];
+  for(const side of [-1,1])for(let k=0;k<n;k++){const a=points[k],b=points[k+1];if(a.bridge&&b.bridge)continue;
+   const q=shoulders.length/3;for(const p of [a,b]){const x=p.x+p.nx*side*width*.5,z=p.z+p.nz*side*width*.5,fill=clamp(1.1+Math.max(0,p.y-heightAt(x,z))*1.9,1.1,12),xx=p.x+p.nx*side*(width*.5+fill),zz=p.z+p.nz*side*(width*.5+fill);shoulders.push(x,p.y-.025,z,xx,heightAt(xx,zz)+.025,zz);}indices.push(q,q+2,q+1,q+1,q+2,q+3);}
+  const shoulder=surfaceMesh('Grounded roadside shoulders',mat('gravel'),shoulders,indices);if(shoulder)shoulder.material.side=T.DoubleSide;
+  if(width>=4.4){const pos=[],ix=[];for(let k=1;k<n-1;k+=5){const q=pos.length/3;for(const p of [points[k],points[k+1]])pos.push(p.x-p.nx*.055,p.y+.018,p.z-p.nz*.055,p.x+p.nx*.055,p.y+.018,p.z+p.nz*.055);ix.push(q,q+2,q+1,q+1,q+2,q+3);}const marks=surfaceMesh('Road centre markings',mat('paint'),pos,ix);if(marks)marks.material.side=T.DoubleSide;}
+  roadPlans.push({axis,width,points,min,max});
  }
  if(natural){
-  // Segmented winding lanes follow the generated relief; vegetation clusters leave clearings.
-  const roadZ=x=>Math.sin(x*.018+hillSeed)*7,roadX=z=>Math.sin(z*.020+hillSeed*.7)*6;
-  for(let t=-half;t<half;t+=5){let z=roadZ(t),x=roadX(t),w=kind==='woodland'?3.4:4.4;const bridge=(xx,zz,bw,bd,a)=>{if(waterAt(xx,zz,3)){box('concrete',xx,.48,zz,bw,.40,bd,a);box('street',xx,.70,zz,bw,.05,bd,a);}else terrainPatch('street',xx,zz,bw,bd,.14,a);};bridge(t,z,5.3,w,Math.atan2(-(roadZ(t+5)-z),5));bridge(x,t,w,5.3,Math.atan2(roadX(t+5)-x,5));}
+  const roadWidth=kind==='woodland'?3.8:4.8,highland=mountain||hills||kind==='woodland';
+  // Roads in steep country run along the valley floor and use a short cross-valley connector.
+  if(highland&&riverOn){
+   const setback=riverWidth*.55+half*.14;
+   const nearBank=z=>riverX(z)-side*setback+Math.sin(z/(half*.70)+hillSeed)*half*.018;
+   const farBank=z=>riverX(z)+side*setback+Math.sin(z/(half*.66)-hillSeed)*half*.018;
+   // Keep the second valley road away from any lake and restrict it to the local valley.
+   let crossZ=0,best=Infinity;
+   for(const frac of [-.66,-.44,-.22,0,.22,.44,.66]){const z=frac*half,l=Math.min(nearBank(z),farBank(z)),r=Math.max(nearBank(z),farBank(z));let cost=0;for(let x=l;x<=r;x+=3){cost+=slopeAt(x,z)*4+(lakeOn&&lakeDistance(x,z)<5?100:0);}if(cost<best){best=cost;crossZ=z;}}
+   makeRoad('z',nearBank,roadWidth);
+   makeRoad('z',farBank,roadWidth,Math.max(-half,crossZ-half*.46),Math.min(half,crossZ+half*.46));
+   makeRoad('x',()=>crossZ,roadWidth,Math.min(nearBank(crossZ),farBank(crossZ)),Math.max(nearBank(crossZ),farBank(crossZ)));
+  }else{
+   const roadX=z=>riverOn?riverX(z)-side*(riverWidth*.75+half*.15)+Math.sin(z/(half*.63)+hillSeed)*half*.025:Math.sin(z/(half*.78)+hillSeed)*half*.12;
+   const candidates=[-.62,-.40,-.18,.04,.26,.48,.68].map(f=>f*half);
+   let crossZ=candidates[0],best=Infinity;
+   const limit=highland?half*.62:half;
+   for(const z0 of candidates){let cost=0,previous=null;for(let x=-limit;x<=limit;x+=5){const z=z0+Math.sin(x/(half*.90)+hillSeed)*half*.07,y=heightAt(x,z);if(previous!==null)cost+=Math.abs(y-previous)*1.2;previous=y;cost+=slopeAt(x,z)*5+(lakeOn&&lakeDistance(x,z)<8?80:0);}if(cost<best){best=cost;crossZ=z0;}}
+   const roadZ=x=>crossZ+Math.sin(x/(half*.90)+hillSeed)*half*.07;
+   makeRoad('z',roadX,roadWidth,highland?-half*.86:-half,highland?half*.86:half);makeRoad('x',roadZ,roadWidth,-limit,limit);
+  }
   const cells=Math.max(3,Math.floor(half/36));
   for(let i=-cells;i<cells;i++)for(let j=-cells;j<cells;j++){
    const x=i*36+18+(R()-.5)*7,z=j*36+18+(R()-.5)*7;
    if(kind==='agricultural'){
-    if(Math.abs(x-roadX(z))<9||Math.abs(z-roadZ(x))<9)continue;
+    if(roadAt(x,z,9))continue;
     const ww=22+R()*7,dd=21+R()*8;if(!plotDry(x,z,ww,dd,2))continue;flat(pick(['rice','field','soil','grass2']),x,z,ww,dd,.10);for(let k=0;k<9;k++)flat('soilDark',x-ww*.43+k*ww*.86/8,z,.22,dd*.93,.15);if(R()<.27){flat('wet',x,z,ww*.85,dd*.85,.115);for(const a of [-1,1])flat('soilDark',x+a*ww*.46,z,ww*.07,dd,.19);}
     if(R()<.23)building(x+ww*.40,z-dd*.35,6+R()*4,6+R()*3,3.5+R()*2,'traditional');
    }else{
     const house=kind==='rural'&&R()<.46||kind==='woodland'&&R()<.045;
-    if(house&&Math.abs(x-roadX(z))>9&&Math.abs(z-roadZ(x))>9)building(x,z,6+R()*5,6+R()*4,3.5+R()*2,'traditional');
+    if(house&&!roadAt(x,z,8))building(x,z,6+R()*5,6+R()*4,3.5+R()*2,'traditional');
     const density=kind==='woodland'?12:5;
-    for(let k=0;k<density;k++){const a=x+(R()-.5)*30,b=z+(R()-.5)*30;if(Math.abs(a-roadX(b))<3.8||Math.abs(b-roadZ(a))<3.8||Math.hypot(a-fall.x,b-fall.z)<6||footprints.some(f=>Math.abs(a-f.x)<f.w/2+1&&Math.abs(b-f.z)<f.d/2+1))continue;if(impact(a,b)<.48)tree(a,b,.75+R()*.9);else onGround(a,b,()=>debris(a,b,2,2,2));}
+    for(let k=0;k<density;k++){const a=x+(R()-.5)*30,b=z+(R()-.5)*30;if(roadAt(a,b,2)||Math.hypot(a-fall.x,b-fall.z)<6||footprints.some(f=>Math.abs(a-f.x)<f.w/2+1&&Math.abs(b-f.z)<f.d/2+1))continue;if(impact(a,b)<.48)tree(a,b,.75+R()*.9);else onGround(a,b,()=>debris(a,b,2,2,2));}
    }
   }
-  for(let i=0;i<(kind==='woodland'?170:55);i++){const a=R()*6.283,d=half*(1.02+R()*1.1),x=Math.cos(a)*d,z=Math.sin(a)*d;tree(x,z,.8+R()*1.1);}
+  for(let i=0;i<(kind==='woodland'?220:65);i++){const a=R()*6.283,d=half*(1.02+R()*1.1),x=Math.cos(a)*d,z=Math.sin(a)*d;tree(x,z,.8+R()*1.1);}
+  if(reliefTerrain){const N=rng(hash(r.id+'|groundcover-v1'));for(let i=0;i<Math.ceil(half*2.6);i++){const x=(N()-.5)*half*3.6,z=(N()-.5)*half*3.6;if(waterAt(x,z,1.3)||roadAt(x,z,2.5)||footprints.some(b=>Math.abs(x-b.x)<b.w/2+1&&Math.abs(z-b.z)<b.d/2+1)||Math.hypot(x-fall.x,z-fall.z)<7)continue;const slope=slopeAt(x,z),size=.4+N()*1.65,y=heightAt(x,z);if(slope>.34||N()<.20)part('rubble',N()<.65?'stone':'rubble',x,y+size*.22,z,size,size*.60,size*(.6+N()*.8),N()*6);else if(slope<.6)part('tree',N()<.6?'leaf2':'leaf',x,y+size*.26,z,size*1.4,size*.65,size*1.22,N()*6);}}
  }
- if(lanePositions.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(lanePositions,3));g.setIndex(laneIndices);g.computeVertexNormals();const lanes=new T.Mesh(g,mat('street'));lanes.name='Terrain-following countryside roads';lanes.receiveShadow=true;objects.add(lanes);}
+
  if(kind==='coastal'&&harbour){box('concrete',coast-2,.35,0,4,.7,half*2);for(let i=0;i<3;i++){const z=-64+i*55;box('concrete',coast+9,.3,z,18,.6,8);for(const dx of [3,15])for(const dz of [-3,3])cyl('steel',coast+dx,.9,z+dz,.65,1.8);}}
  // Damage geometry: visibly broken streets and rubble, not a uniform colour filter.
  if(S.damage&&!S.sea){const major=S.structuralDamage;for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];for(let j=0;j<(major?Math.min(24,8+Math.round(width*.35)):2);j++){const t=R(),localWidth=a.width+(b.width-a.width)*t,x=a.x+(b.x-a.x)*t+(R()-.5)*localWidth,z=a.z+(b.z-a.z)*t+(R()-.5)*localWidth;if(x>coast||waterAt(x,z,1))continue;flat('burnt',x,z,major?1+R()*width*.60:.30+R()*.75,major?.6+R()*4:.18+R()*.4,.23,R()*6.28);if(major&&R()<.75)onGround(x,z,()=>debris(x,z,2+severity*3,2+severity*3,2+Math.floor(severity*5)));}}}
  // Illustrative response assets share the incident seed but are independent of architecture.
  const Q=rng(hash(r.id+'|response-v4')),reserved=[],occupied=[];
- const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!waterAt(x,z,margin+1)&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
+ const openGround=(x,z,margin=.7)=>Math.abs(x)<half-4&&Math.abs(z)<half-4&&x<coast-(kind==='coastal'?8:3)&&!waterAt(x,z,margin+1)&&(!reliefTerrain||slopeAt(x,z)<(margin>3?.18:.58))&&!footprints.some(b=>Math.abs(x-b.x)<b.w/2+margin&&Math.abs(z-b.z)<b.d/2+margin)&&!trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+margin);
  const free=(x,z,margin=1.1)=>openGround(x,z,margin)&&!reserved.some(b=>Math.hypot(x-b.x,z-b.z)<b.rad+margin)&&!occupied.some(b=>Math.hypot(x-b.x,z-b.z)<margin);
  function locate(x,z,margin,max=half*2){if(free(x,z,margin))return {x,z};for(let rad=2;rad<=max;rad+=2){const steps=Math.max(16,Math.ceil(rad*1.9));for(let j=0;j<steps;j++){const a=(j+.25)*Math.PI*2/steps,xx=x+Math.cos(a)*rad,zz=z+Math.sin(a)*rad;if(free(xx,zz,margin))return{x:xx,z:zz};}}return null;}
  // A single low-poly asset is assembled from beveled and curved reusable primitives.
  // These are visual props only; no real equipment specifications or tactical simulation.
  function local(x,y,z,yaw){const c=Math.cos(yaw),q=Math.sin(yaw);return(g,k,lx,ly,lz,w,h,d,ry=0,rz=0,rx=0)=>part(g,k,x+lx*c+lz*q,y+ly,z-lx*q+lz*c,w,h,d,yaw+ry,rz,rx);}
  function truck(x,z,yaw,transport){
-  const l=local(x,heightAt(x,z),z,yaw),L=transport?7.3:5.7;
+  const l=local(x,walkHeightAt(x,z),z,yaw),L=transport?7.3:5.7;
   l('box','shadow',0,.13,0,3.2,.05,L+.6);l('box','boots',0,.70,0,2.3,.60,L*.94);
   for(const side of [-1,1])for(const az of transport?[-2.35,.85,2.35]:[-1.8,1.8]){
    l('cyl','tyre',side*1.15,.55,az,1.08,.48,1.08,0,Math.PI/2);
@@ -358,7 +454,7 @@ export function buildSite(T,r,context={}){
   }
   l('box','boots',0,1.07,-L*.51,2.36,.24,.23);
   l('box','light',-.84,1.45,L*.49,.23,.18,.10);l('box','red',.84,1.45,L*.49,.23,.18,.10);
-  vehicles.push({kind:transport?'Transport truck':'Armoured truck',x,z,y:heightAt(x,z),yaw});
+  vehicles.push({kind:transport?'Transport truck':'Armoured truck',x,z,y:walkHeightAt(x,z),yaw});
  }
  function boat(x,z,yaw,transport){
   const l=local(x,.07,z,yaw),L=transport?22:17,W=transport?6.6:5.1;
@@ -427,7 +523,7 @@ export function buildSite(T,r,context={}){
  }
  function placeRank(p,q,groupIndex=null){
   formations.push({unitId:p.id,yaw:q.yaw,x:q.x,z:q.z,groupIndex,slots:q.slots.map(a=>({...a}))});
-  for(const a of q.slots){allGround.push(a);if(a.kind==='vehicle'){batchLayer='vehicles';truck(a.x,a.z,q.yaw,a.index!==0);vehicles[vehicles.length-1].unitId=p.id;}else{batchLayer='personnel';member(p,a.index,a.x,a.z,heightAt(a.x,a.z)+.08,q.yaw);members[members.length-1].unit=p.name+' · modelled squad '+(groupIndex+1);}}
+  for(const a of q.slots){allGround.push(a);if(a.kind==='vehicle'){batchLayer='vehicles';truck(a.x,a.z,q.yaw,a.index!==0);vehicles[vehicles.length-1].unitId=p.id;}else{batchLayer='personnel';member(p,a.index,a.x,a.z,walkHeightAt(a.x,a.z)+.08,q.yaw);members[members.length-1].unit=p.name+' · modelled squad '+(groupIndex+1);}}
  }
  function groundRank(p){
   const groups=Math.ceil(p.count/4),base=Math.floor(p.count/groups),extra=p.count%groups;
@@ -485,7 +581,7 @@ export function buildSite(T,r,context={}){
   const p={id:'recovery',kind:'recovery',name:isKES?'KES · recovery team':authority,source:'Recorded recovery authority; illustrative post-clearance workforce',count:workerCount,isKES};
   batchLayer='recovery';
   function recoveryTruck(x,z,yaw,containment){
-   const l=local(x,heightAt(x,z),z,yaw),L=containment?7.8:5.4;
+   const l=local(x,walkHeightAt(x,z),z,yaw),L=containment?7.8:5.4;
    l('box','kesCharcoal',0,.72,0,2.3,.55,L*.94);
    for(const side of [-1,1])for(const az of containment?[-2.6,.85,2.65]:[-1.6,1.6]){
     l('cyl','tyre',side*1.15,.54,az,1.02,.46,1.02,0,Math.PI/2);l('cyl','steel',side*1.40,.54,az,.50,.12,.50,0,Math.PI/2);
@@ -498,7 +594,7 @@ export function buildSite(T,r,context={}){
    for(const side of [-1,1]){l('box','kesOrange',side*1.19,1.91,L*.17,.09,.28,L*.48);l('box','glass',side*1.19,2.13,-L*.28,.09,.43,.93);l('box','light',side*.85,1.33,-L*.5,.33,.20,.12);}
    if(containment){for(let j=0;j<4;j++)l('box','steel',0,2.88,-.3+j*.88,2.40,.07,.12);}
    else {l('cyl','kesOrange',0,3,-L*.27,.23,.18);l('box','steel',0,2.86,L*.17,1.45,.15,1.9);if(severity>.35){l('cyl','kesOrange',0,3.15,L*.17,.65,.45);l('box','kesOrange',0,3.67,L*.17,.28,1.25,.30,0,0,-.5);l('box','steel',0,4.24,L*.17+.65,.22,.25,1.65,0,0,-.15);l('box','steel',0,3.88,L*.17+1.43,.09,.6,.09);l('box','kesCharcoal',0,3.55,L*.17+1.43,.22,.13,.22);}}
-   recoveryVehicles.push({kind:containment?'Sealed biological transport':severity>.35?'Recovery support / lifting vehicle':'Recovery support vehicle',x,z,y:heightAt(x,z),yaw});
+   recoveryVehicles.push({kind:containment?'Sealed biological transport':severity>.35?'Recovery support / lifting vehicle':'Recovery support vehicle',x,z,y:walkHeightAt(x,z),yaw});
   }
   function recoveryBoat(x,z,yaw){
    const l=local(x,.07,z,yaw);l('hull','kesCharcoal',0,.58,0,6.5,1.4,20);l('hull','kesIvory',0,1.25,0,5.9,.25,18.7);l('hull','kesIvory',0,2.35,-4.3,4,1.9,4.8);l('box','visor',0,2.91,-6.6,3.6,.46,.11);
@@ -515,7 +611,7 @@ export function buildSite(T,r,context={}){
    const clear=(x,z,m)=>openGround(x,z,m);
    function near(x,z,m){if(clear(x,z,m))return{x,z};for(let rad=2;rad<=half*2;rad+=2)for(let i=0;i<32;i++){const a=i*Math.PI/16,xx=x+rad*Math.cos(a),zz=z+rad*Math.sin(a);if(clear(xx,zz,m))return{x:xx,z:zz};}return null;}
    const q=near(fall.x,fall.z,4);if(!q)throw Error('No recovery surface: '+r.id);p.x=q.x;p.z=q.z;
-   const l=local(q.x,heightAt(q.x,q.z)+.06,q.z,0),scale=1+severity*2;
+   const l=local(q.x,walkHeightAt(q.x,q.z)+.06,q.z,0),scale=1+severity*2;
    // Sealed biological material and portable barriers, not a graphic carcass.
    l('box','kesCharcoal',0,.10,0,scale*2.5,.12,scale*1.8);l('box','kesIvory',0,.68*scale,0,scale*2.1,scale*1.15,scale*1.25);l('box','kesOrange',0,1.27*scale,0,scale*2.18,.13,scale*1.31);
    for(const side of [-1,1]){l('box','kesOrange',side*scale*1.10,.68*scale,0,.1,scale*.42,scale*1.30);l('box','steel',0,.22,side*scale*.78,scale*2.25,.16,.15);}
@@ -523,7 +619,7 @@ export function buildSite(T,r,context={}){
    const available=(x,z,m)=>clear(x,z,m)&&!used.some(a=>Math.hypot(x-a.x,z-a.z)<m+a.rad);
    function reserve(x,z,m){for(let rad=0;rad<=half*2;rad+=2)for(let i=0;i<32;i++){const a=i*Math.PI/16,xx=x+rad*Math.cos(a),zz=z+rad*Math.sin(a);if(available(xx,zz,m)){used.push({x:xx,z:zz,rad:m});return{x:xx,z:zz};}}return null;}
    for(let j=0;j<2+(severity>.6?1:0);j++){const a=reserve(q.x+10+j*8,q.z+6,4.2);if(a)recoveryTruck(a.x,a.z,0,j===0);}
-   for(let j=0;j<workerCount;j++){const a=reserve(q.x+Math.cos(j*2.4)*5,q.z+Math.sin(j*2.4)*5,.60);if(!a)throw Error('No recovery worker surface: '+r.id);member(p,j,a.x,a.z,heightAt(a.x,a.z)+.08,0,true);}
+   for(let j=0;j<workerCount;j++){const a=reserve(q.x+Math.cos(j*2.4)*5,q.z+Math.sin(j*2.4)*5,.60);if(!a)throw Error('No recovery worker surface: '+r.id);member(p,j,a.x,a.z,walkHeightAt(a.x,a.z)+.08,0,true);}
    // Orange containment cordon, removable with the recovery layer.
    for(const dx of [-3.5,3.5])for(const dz of [-3.5,3.5]){if(clear(q.x+dx,q.z+dz,.25)){onGround(q.x+dx,q.z+dz,()=>{cyl('kesOrange',q.x+dx,.55,q.z+dz,.16,1.1);box('kesIvory',q.x+dx,1.12,q.z+dz,.24,.18,.24);});}}
   }
@@ -542,23 +638,24 @@ export function buildSite(T,r,context={}){
  }
  const ring=(x,z,radius,color,opacity=.85,y=.23)=>{
   const g=new T.RingGeometry(Math.max(.1,radius-.35),radius,64);g.rotateX(-Math.PI/2);const a=g.attributes.position;
-  for(let i=0;i<a.count;i++)a.setY(i,surfaceAt(x+a.getX(i),z+a.getZ(i))+y);g.computeBoundingSphere();
+  for(let i=0;i<a.count;i++)a.setY(i,walkHeightAt(x+a.getX(i),z+a.getZ(i))+y);g.computeBoundingSphere();
   const m=new T.Mesh(g,new T.MeshBasicMaterial({color,transparent:true,opacity,side:T.DoubleSide,depthWrite:false}));m.position.set(x,0,z);return m;
  };
  if(S.damage){const zone=new T.Group();for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z;
-  const L=Math.hypot(dx,dz)||1,n=Math.max(1,Math.ceil(L/3)),p=[],ix=[],factor=S.structuralDamage?1.7:.375;
-  for(let j=0;j<=n;j++){const t=j/n,w=(a.width+(b.width-a.width)*t)*factor;for(let k=0;k<=4;k++){const v=(k/2-1)*w,x=a.x+dx*t-dz/L*v,z=a.z+dz*t+dx/L*v;p.push(x,surfaceAt(x,z)+.28,z);}if(j<n)for(let k=0;k<4;k++){const q=j*5+k;ix.push(q,q+5,q+1,q+1,q+5,q+6);}}
+  const L=Math.hypot(dx,dz)||1,n=Math.max(1,Math.ceil(L/2)),p=[],ix=[],factor=S.structuralDamage?1.7:.375,cols=Math.max(4,Math.min(80,Math.ceil(Math.max(a.width,b.width)*factor*2/2)));
+  for(let j=0;j<=n;j++){const t=j/n,w=(a.width+(b.width-a.width)*t)*factor;for(let k=0;k<=cols;k++){const v=(2*k/cols-1)*w,x=a.x+dx*t-dz/L*v,z=a.z+dz*t+dx/L*v;p.push(x,surfaceAt(x,z)+.09,z);}}
+  for(let j=0;j<n;j++)for(let k=0;k<cols;k++){const q=j*(cols+1)+k;const ids=[q,q+cols+1,q+1,q+1,q+cols+1,q+cols+2];if(natural&&ids.some(i=>waterAt(p[i*3],p[i*3+2])))continue;ix.push(...ids);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();const area=new T.Mesh(g,new T.MeshBasicMaterial({color:0xed704f,transparent:true,opacity:(S.structuralDamage?.22:.12)*(a.energy+b.energy)/2,side:T.DoubleSide,depthWrite:false}));zone.add(area);}
   zone.add(ring(fall.x,fall.z,Math.max(1.8,width*1.35),0xff8c5f,.85));if(S.structuralDamage&&width>12)zone.add(ring(fall.x,fall.z,width*2.2,0xff8c5f,.36));damageLayer.add(zone);
  }
  // Separate route overlay: visible in minor incidents even if there is no structural damage.
  // Draw a translucent underlay plus an arrowed dashed route on top of geometry for analytical readability.
  if(!S.historical){
-  const pts=[];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/3));for(let j=0;j<=n;j++){const t=j/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;pts.push(new T.Vector3(x,.55+surfaceAt(x,z),z));}}const path=new T.BufferGeometry().setFromPoints(pts),line=new T.Line(path,new T.LineDashedMaterial({color:0xffb05a,dashSize:2.2,gapSize:1.4,transparent:true,opacity:.95,depthTest:false,depthWrite:false}));
+  const pts=[];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/1.5));for(let j=0;j<=n;j++){const t=j/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;pts.push(new T.Vector3(x,.30+walkHeightAt(x,z),z));}}const path=new T.BufferGeometry().setFromPoints(pts),line=new T.Line(path,new T.LineDashedMaterial({color:0xffb05a,dashSize:2.2,gapSize:1.4,transparent:true,opacity:.95,depthTest:natural,depthWrite:false}));
   line.computeLineDistances();line.renderOrder=7;routeLayer.add(line);
   for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);if(L<.01)continue;
    const angle=Math.atan2(dx,dz),arrowShape=new T.Shape();arrowShape.moveTo(-.8,-.8);arrowShape.lineTo(0,1.15);arrowShape.lineTo(.8,-.8);arrowShape.lineTo(0,-.25);arrowShape.closePath();
-   const arrow=new T.Mesh(new T.ShapeGeometry(arrowShape),new T.MeshBasicMaterial({color:0xffc075,side:T.DoubleSide,transparent:true,opacity:.92,depthTest:false,depthWrite:false}));arrow.rotation.set(-Math.PI/2,0,Math.PI+angle);arrow.position.set(a.x+dx*.55,.65+surfaceAt(a.x+dx*.55,a.z+dz*.55),a.z+dz*.55);arrow.renderOrder=8;routeLayer.add(arrow);
+   const ax=a.x+dx*.55,az=a.z+dz*.55,g=new T.ShapeGeometry(arrowShape);g.rotateZ(Math.PI+angle);g.rotateX(-Math.PI/2);const at=g.attributes.position;for(let j=0;j<at.count;j++){const x=ax+at.getX(j),z=az+at.getZ(j);at.setXYZ(j,x,walkHeightAt(x,z)+.36,z);}g.computeVertexNormals();g.computeBoundingSphere();const arrow=new T.Mesh(g,new T.MeshBasicMaterial({color:0xffc075,side:T.DoubleSide,transparent:true,opacity:.92,depthTest:natural,depthWrite:false}));arrow.renderOrder=8;routeLayer.add(arrow);
   }
  }
  // Occasional partly submerged wreck silhouettes, explicitly modelled and not an archived sinking.
@@ -580,26 +677,27 @@ export function buildSite(T,r,context={}){
  }
  const markers=[S.point,...(!S.historical?[S.emergence]:[]),...wreckMarkers,...S.positions,...(recovery.point?[recovery.point]:[])];
  for(const p of markers){
-  const color=p.kind==='fall'?0xffb74d:p.kind==='emergence'?0xf2e6a2:p.kind==='wreck'?0xe6ad83:p.kind==='recovery'?0xf0a052:0x65d0e8,y=(p.deckY||surfaceAt(p.x,p.z))+(p.kind==='fall'?2.8:2.4);
+  const color=p.kind==='fall'?0xffb74d:p.kind==='emergence'?0xf2e6a2:p.kind==='wreck'?0xe6ad83:p.kind==='recovery'?0xf0a052:0x65d0e8,y=(p.deckY||walkHeightAt(p.x,p.z))+(p.kind==='fall'?2.8:2.4);
   // Group labels summarize the individual modelled members; each member has a selectable footprint.
   const group=new T.Group();(p.kind==='recovery'?recoveryLayer:p.kind==='emergence'?routeLayer:p.kind==='wreck'?damageLayer:markerLayer).add(group);p.object=group;const outline=ring(p.x,p.z,p.kind==='fall'?Math.max(2.5,Math.min(5.5,width*.65)):3.1,color,.93,.32+(p.deckY||0));if(p.kind==='fall'){outline.material.depthTest=false;outline.renderOrder=9;}group.add(outline);
-  const stem=new T.Mesh(new T.CylinderGeometry(.10,.10,p.kind==='fall'?2.8:2.4,8),new T.MeshBasicMaterial({color,transparent:true,opacity:.8}));stem.position.set(p.x,(p.deckY||surfaceAt(p.x,p.z))+(p.kind==='fall'?1.4:1.2),p.z);group.add(stem);
+  const stem=new T.Mesh(new T.CylinderGeometry(.10,.10,p.kind==='fall'?2.8:2.4,8),new T.MeshBasicMaterial({color,transparent:true,opacity:.8}));stem.position.set(p.x,(p.deckY||walkHeightAt(p.x,p.z))+(p.kind==='fall'?1.4:1.2),p.z);group.add(stem);
   const pin=new T.Mesh(new T.OctahedronGeometry(p.kind==='fall'?.75:.52),new T.MeshBasicMaterial({color}));pin.position.set(p.x,y,p.z);group.add(pin);
   p.anchor=new T.Vector3(p.x,y+1.4,p.z);
  }
+ for(const [key,p] of terrainPatches){const m=surfaceMesh('Terrain-conforming '+key,mat(key),p.positions,p.indices);if(m)m.material.side=T.DoubleSide;}
  const framePoints=[];
  function extent(x,z,w,d,h=0,y=0){for(const dx of [-w/2,w/2])for(const dz of [-d/2,d/2]){framePoints.push([x+dx,y,z+dz]);if(h>0)framePoints.push([x+dx,y+h,z+dz]);}}
  if(!S.sea){extent(0,0,half*2,half*2);for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)framePoints.push([i*half/2,heightAt(i*half/2,j*half/2),j*half/2]);}
  for(const b of footprints)extent(b.x,b.z,b.w+1,b.d+1,b.h+3,b.baseY||0);
  for(const p of route)extent(p.x,p.z,Math.max(4,width*2.2),Math.max(4,width*2.2));
  for(const p of vehicles){const aircraft=p.kind==='KDC helicopter',water=/boat|Maritime/.test(p.kind);extent(p.x,p.z,aircraft?16:water?24:9,aircraft?16:water?24:9,aircraft?5:water?6:3,Math.max(0,p.y-(aircraft?2:0)));}
- for(const p of markers)extent(p.x,p.z,4,4,5,p.deckY||surfaceAt(p.x,p.z));
+ for(const p of markers)extent(p.x,p.z,4,4,5,p.deckY||walkHeightAt(p.x,p.z));
  if(!framePoints.length)extent(0,0,half,half);
  const xs=framePoints.map(p=>p[0]),zs=framePoints.map(p=>p[2]),center=[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...zs)+Math.min(...zs))/2];
  const heights=[];for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++)heights.push(heightAt(i*half/5,j*half/5));
  const reliefRange=Math.max(...heights)-Math.min(...heights);
- let streetStart=null;if(natural){const z=clamp(fall.z+28,-half+12,half-12);for(let i=0;i<=24;i++){const zz=clamp(z+(i%2===0?1:-1)*Math.ceil(i/2)*4,-half+12,half-12),xx=Math.sin(zz*.020+hillSeed*.7)*6;if(!waterAt(xx,zz,3)){streetStart=[xx,zz];break;}}}
- return {...S,reliefRange,streetStart,wreckCount:wreckMarkers.length,heightAt,waterAt,waterFeatures,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
+ let streetStart=null;if(natural){const p=roadPlans.flatMap(a=>a.points).filter(p=>!p.wet&&!p.bridge).sort((a,b)=>Math.hypot(a.x-fall.x,a.z-fall.z-28)-Math.hypot(b.x-fall.x,b.z-fall.z-28))[0];if(p)streetStart=[p.x,p.z];}
+ return {...S,reliefRange,streetStart,walkHeightAt,roadPlans,bridges,slopeAt,wreckCount:wreckMarkers.length,heightAt,waterAt,waterFeatures,xLines,zLines,scene,damageLayer,routeLayer,markerLayer,personnelLayer,vehicleLayer,recoveryLayer,recovery,recoveryHitMeshes,formations,markers,members,vehicles,hitMeshes,framePoints,frameCenter:center,epi:[fall.x,fall.z],counts,maxD:S.sea?100:140,half,footprints,ambient,sun,sky,drawBatches:batches.size};
 }
 
 // Keep the orbit distance unchanged; steep terrain can constrain its viewing angle.
