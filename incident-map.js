@@ -78,7 +78,7 @@
   ctx.putImageData(img,0,0);heatURL=canvas.toDataURL('image/png');heatExtent=[minX-step/2,minY-step/2,w*step,hg*step];
  }
  function mapPath(){
-  return (geo?.features||[]).map(f=>{const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;const d=polys.flat().map(r=>'M'+r.map(c=>xy(c).map(n=>n.toFixed(2)).join(',')).join('L')+'Z').join('');return '<path class="nk-land" d="'+d+'" fill="#24382b" stroke="#7fa892" stroke-opacity=".7" stroke-width=".7" vector-effect="non-scaling-stroke" fill-rule="evenodd"><title>'+h(f.properties.shapeName)+'</title></path>';}).join('');
+  return (geo?.features||[]).map(f=>{const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;const d=polys.flat().map(r=>'M'+r.map(c=>xy(c).map(n=>n.toFixed(2)).join(',')).join('L')+'Z').join('');return '<path class="nk-land" data-prefecture="'+h(f.properties.shapeName)+'" d="'+d+'" fill="#24382b" stroke="#7fa892" stroke-opacity=".7" stroke-width=".7" vector-effect="non-scaling-stroke" fill-rule="evenodd"><title>'+h(f.properties.shapeName)+'</title></path>';}).join('');
  }
  const overlap=(a,b)=>a.x<b.x+b.w+5&&a.x+a.w+5>b.x&&a.y<b.y+b.h+5&&a.y+a.h+5>b.y;
  function draw(){
@@ -91,6 +91,7 @@
   $('nk-geo').setAttribute('transform','translate('+dx+' '+dy+') scale('+scale+')');
   $('nk-marks').setAttribute('transform','translate('+dx+' '+dy+')');
   hud();
+  for(const path of map.querySelectorAll('.nk-land'))path.classList.toggle('nk-region-selected',Boolean($('nk-prefecture').value)&&path.dataset.prefecture===$('nk-prefecture').value);
   const key=[scale,mode,selected,spider,rev,size,$('nk-dots').checked,$('nk-bases').checked,$('nk-training-areas').checked,$('nk-network').checked,$('nk-coverage').checked].join();
   if(key===drawn)return;drawn=key;
   let under='',out='',top='';
@@ -199,6 +200,7 @@
   syncYearSliders();const f=filters();if(f.from<1908||f.to>2038||f.from>f.to){$('nk-filter-message').textContent='Choose a valid year range between 1908 and 2038.';shown=[];}else{$('nk-filter-message').textContent='';shown=H.select(records.filter(r=>!r.preview||$('nk-recruits').checked),f);}
   selected=null;spider=null;closePop();rev++;report.innerHTML='<p>Select an incident marker, installation or listed record to view its public report.</p>';
   stats(shown.filter(r=>!r.preview));list();makeHeat();requestDraw();
+  $('nk-history-year').textContent=f.from+'–'+f.to;
   $('nk-record-summary').textContent=shown.filter(r=>!r.preview).length+' historical entries · '+shown.filter(r=>r.preview).length+' optional field previews (excluded from statistics)';
  }
  const textArray=v=>v==null?'Not recorded':v.length?v.join(' · '):'None disclosed';
@@ -282,6 +284,45 @@
   const out='<p>'+seen.length+' incidents in view'+(seen.some(r=>r.preview)?' · '+seen.filter(r=>r.preview).length+' field previews':'')+'</p>'+Object.keys(colours).map(c=>bar(c,seen.filter(r=>cls(r.fortitude)===c).length,colours[c])).join('')+'<p>Setting</p>'+['inland','coastal','offshore'].map(d=>bar(d,seen.filter(r=>r.domain===d).length,'#70b5e4')).join('')+'<p>Impact in view</p>'+bar('Displaced',seen.filter(r=>r.displaced>0).length,'#70b5e4')+bar('Civilian deaths',seen.filter(r=>r.civilian_fatalities>0).length,'#e36368');
   if(out!==hud.last)bars.lastElementChild.innerHTML=hud.last=out;}
  function card(id){const r=records.find(r=>r.id===id);if(!r)return;closePop();selected=id;pop.innerHTML='<button type="button" data-close aria-label="Close">×</button>'+(group.some(g=>g.id===id)?'<button type="button" data-back>← Back to group</button>':'')+picture(r)+'<strong>'+h(r.location)+'</strong><span>'+h(r.id+' · '+r.year+' · '+cls(r.fortitude)+(r.preview?' · FIELD PREVIEW':''))+'</span><span>Destruction: '+h(H.compactYen(r.direct_destruction_jpy_2038))+' · Displaced: '+h(number(r.displaced))+'</span><button type="button" data-nkir-id="'+h(r.id)+'">Full report</button><button type=\"button\" data-site=\"'+h(r.id)+'\">Enter site view</button>';pop.hidden=false;draw();}
+
+ // Local map analysis: real register years, user-controlled saved views and comparisons.
+ const filterIDs=['nk-search','nk-period','nk-from','nk-to','nk-class','nk-environment','nk-prefecture','nk-division','nk-impact','nk-cost','nk-type'];
+ const layerIDs=['nk-dots','nk-bases','nk-training-areas','nk-network','nk-coverage','nk-recruits','nk-terrain-on','nk-urban-on'];
+ const bookmarkKey='kdc.nkir.bookmark.v1';
+ let historyTimer=0,regionMode=false,linkedIncident=null;
+ const historicalYears=()=>[...new Set(records.filter(r=>!r.preview).map(r=>r.year).filter(y=>Number.isFinite(y)&&y>=1908&&y<=2038))].sort((a,b)=>a-b);
+ const setToolStatus=t=>{$('nk-analysis-status').textContent=t;};
+ function stopHistory(){clearInterval(historyTimer);historyTimer=0;$('nk-history-play').textContent='Play history';$('nk-history-play').setAttribute('aria-pressed','false');}
+ function historyStep(year){$('nk-period').value='custom';$('nk-from').value=1908;$('nk-to').value=year;$('nk-history-year').textContent='1908–'+year;update();}
+ function playHistory(){
+  if(!loaded)return;if(historyTimer){stopHistory();return}
+  const years=historicalYears();if(!years.length)return;let i=years.findIndex(y=>y>Number($('nk-to').value));if(i<0)i=0;
+  $('nk-recruits').checked=false;$('nk-dots').checked=true;syncFortitudeScale();
+  $('nk-history-play').textContent='Pause history';$('nk-history-play').setAttribute('aria-pressed','true');
+  const step=()=>{if(i>=years.length||$('world').hidden||document.hidden){stopHistory();return;}historyStep(years[i++]);};step();historyTimer=setInterval(step,850);
+ }
+ $('nk-history-play').addEventListener('click',playHistory);
+ $('nk-history-reset').addEventListener('click',()=>{stopHistory();$('nk-period').value='all';$('nk-from').value=1908;$('nk-to').value=2038;update();});
+ $('nk-region-pick').addEventListener('click',()=>{regionMode=!regionMode;$('nk-region-pick').setAttribute('aria-pressed',String(regionMode));map.classList.toggle('nk-region-mode',regionMode);setToolStatus(regionMode?'Select a prefecture on the map.':'Region selection off.');});
+ $('nk-region-clear').addEventListener('click',()=>{$('nk-prefecture').value='';update();setToolStatus('Showing all prefectures and waters.');});
+ function chooseRegion(name){stopHistory();const option=[...$('nk-prefecture').options].find(o=>o.value===name);if(!option)return;$('nk-prefecture').value=option.value;regionMode=false;map.classList.remove('nk-region-mode');$('nk-region-pick').setAttribute('aria-pressed','false');update();setToolStatus('Regional filter applied: '+name+'. Statistics reflect the active filters.');}
+ map.addEventListener('click',e=>{if(!regionMode||skipClick)return;const path=e.target.closest('[data-prefecture]');if(path){e.stopPropagation();chooseRegion(path.dataset.prefecture);}});
+ function readBookmark(){try{const b=JSON.parse(localStorage.getItem(bookmarkKey)||'null');return b&&b.version===1&&b.view&&Number.isFinite(b.view.cx)&&Number.isFinite(b.view.cy)&&Number.isFinite(b.view.scale)?b:null}catch{return null}}
+ function saveBookmark(){if(!view)return;const b={version:1,view:{...view},mode,filters:Object.fromEntries(filterIDs.map(id=>[id,$(id).value])),layers:Object.fromEntries(layerIDs.map(id=>[id,$(id).checked])),terrain:$('nk-terrain-level').value};try{localStorage.setItem(bookmarkKey,JSON.stringify(b));$('nk-bookmark-load').disabled=false;setToolStatus('Map view, filters and layers saved on this device.')}catch{setToolStatus('Local storage is unavailable.')}}
+ function restoreBookmark(){const b=readBookmark();if(!b||!loaded)return;stopHistory();for(const id of filterIDs){const v=b.filters?.[id],el=$(id);if(typeof v==='string'&&(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v)))el.value=v;}for(const id of layerIDs)if(typeof b.layers?.[id]==='boolean'&&!$(id).disabled)$(id).checked=b.layers[id];if(['density','fortitude','cost','displaced','incidents'].includes(b.mode)&&root.querySelector('[data-mode="'+b.mode+'"]'))mode=b.mode;root.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mode===mode)));if(b.terrain!==undefined)$('nk-terrain-level').value=b.terrain;syncTerrainBrightness();syncFortitudeScale();view={...b.view};clampView();update();setToolStatus('Saved map view restored.');}
+ $('nk-bookmark-save').addEventListener('click',saveBookmark);$('nk-bookmark-load').addEventListener('click',restoreBookmark);$('nk-bookmark-load').disabled=!readBookmark();
+ function comparison(){
+  const a=records.find(r=>r.id===$('nk-compare-a').value),b=records.find(r=>r.id===$('nk-compare-b').value),target=$('nk-compare-result');
+  if(!a||!b||a===b){target.textContent='Choose two different incident records.';return;}
+  const fields=[['Year',r=>r.year],['Fortitude',r=>r.fortitude==null?'Unknown':r.fortitude.toFixed(1)],['Initial response',r=>duration(r.response_seconds)],['Direct destruction',r=>yen(r.direct_destruction_jpy_2038)],['Displaced civilians',r=>number(r.displaced)],['Neutralisations',r=>number(r.neutralised_count)],['Responding divisions',r=>textArray(r.responding_divisions)]];
+  target.innerHTML='<div class="nk-comparison-grid"><b>Metric</b><b>'+h(a.location)+'</b><b>'+h(b.location)+'</b>'+fields.map(([label,fn])=>'<span>'+h(label)+'</span><span>'+h(fn(a))+'</span><span>'+h(fn(b))+'</span>').join('')+'</div><small>Historical register values only; unknowns are not treated as zero.</small>';
+ }
+ for(const id of ['nk-compare-a','nk-compare-b'])$(id).addEventListener('change',comparison);
+ function initialiseAnalysis(){const opt='<option value="">Select incident</option>'+records.filter(r=>!r.preview&&r.record_type==='incident').map(r=>'<option value="'+h(r.id)+'">'+h(r.year+' · '+r.location+' · '+r.id)+'</option>').join('');$('nk-compare-a').innerHTML=opt;$('nk-compare-b').innerHTML=opt;}
+ function openIncidentLink(force=false){if(!loaded||$('world').hidden||document.body.classList.contains('entry-locked')||$('main')?.getAttribute('aria-busy')==='true')return;const m=location.hash.match(/^#world\/(incident|facility)\/([^/]+)$/);if(!m){linkedIncident=null;return}let id;try{id=decodeURIComponent(m[2])}catch{return}if(!force&&linkedIncident===location.hash)return;if(m[1]==='facility'){const f=facilities.find(f=>f.id===id),b=f&&bases.find(b=>b.division_id===f.division_id);if(!f||!b)return;linkedIncident=location.hash;locate(b.coordinates,10);if(f.type==='base')baseCard(b.division_id);else showTraining(b.division_id);return;}const r=records.find(r=>r.id===id);if(!r)return;linkedIncident=location.hash;if(r.coordinates)locate(r.coordinates,7);showRecord(id);}
+ for(const ev of ['kdc:module-ready','kdc:archive-ready'])document.addEventListener(ev,()=>openIncidentLink());document.addEventListener('kdc:open-deep-link',()=>openIncidentLink(true));window.addEventListener('hashchange',()=>openIncidentLink());
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHistory()});
+
  function setDates(){const p=$('nk-period').value;if(p==='all'){$('nk-from').value=1908;$('nk-to').value=2038;}else if(p!=='custom'){$('nk-from').value=2038-Number(p);$('nk-to').value=2038;}update();}
  async function start(){
   if(loading||loaded)return;loading=true;$('nk-loading').textContent='Loading public incident records…';
@@ -292,7 +333,7 @@
    $('nk-prefecture').insertAdjacentHTML('beforeend',[...new Set((geo?.features||[]).map(f=>f.properties.shapeName).concat(records.map(r=>r.prefecture).filter(Boolean)))].sort().map(v=>option(v)).join(''));
    $('nk-division').insertAdjacentHTML('beforeend',bases.map(b=>option(b.division_id,b.division_id+' / '+b.name)).join(''));
    $('nk-base-list').innerHTML=bases.map(b=>'<button type="button" data-base="'+h(b.division_id)+'"><span class="nk-base-num">'+h(b.division_id)+'</span><span><strong>'+h(b.name)+'</strong><small>'+h(b.area)+'</small></span><span aria-hidden="true">↗</span></button>').join('');
-   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;syncFortitudeScale();mapSize();view={...fit};update();
+   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;syncFortitudeScale();mapSize();view={...fit};update();initialiseAnalysis();openIncidentLink();
    if(typeof ResizeObserver==='function'){new ResizeObserver(()=>{if(!wrap.clientWidth)return;const old=fit?.scale;fit=null;mapSize();if(!view)view={...fit};else if(old&&view.scale<=old*1.02)view={...fit};requestDraw();}).observe(wrap);}
    else window.addEventListener('resize',()=>{fit=null;mapSize();requestDraw();});
   }catch(e){loading=false;$('nk-loading').textContent='Incident register unavailable. Other world records remain accessible. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';retry.addEventListener('click',start);$('nk-loading').append(retry);console.error('NKIR',e);}
@@ -311,17 +352,17 @@
  terrainToggle.addEventListener('change',syncTerrainBrightness);
  syncTerrainBrightness();
  $('nk-clear-cluster').addEventListener('click',()=>list());
- $('nk-period').addEventListener('change',setDates);
+ $('nk-period').addEventListener('change',()=>{stopHistory();setDates();});
  // Keep numeric year fields, presets and the two accessible native range sliders in sync.
  let yearFrame=0;
- function sliderInput(which){const a=$('nk-from-slider'),b=$('nk-to-slider');let from=+a.value,to=+b.value;if(from>to){if(which==='from')to=from;else from=to;}a.value=from;b.value=to;$('nk-from').value=from;$('nk-to').value=to;$('nk-period').value='custom';$('nk-year-label').textContent=from+'–'+to;if(!yearFrame)yearFrame=requestAnimationFrame(()=>{yearFrame=0;update();});}
+ function sliderInput(which){stopHistory();const a=$('nk-from-slider'),b=$('nk-to-slider');let from=+a.value,to=+b.value;if(from>to){if(which==='from')to=from;else from=to;}a.value=from;b.value=to;$('nk-from').value=from;$('nk-to').value=to;$('nk-period').value='custom';$('nk-year-label').textContent=from+'–'+to;if(!yearFrame)yearFrame=requestAnimationFrame(()=>{yearFrame=0;update();});}
  $('nk-from-slider').addEventListener('input',()=>sliderInput('from'));
  $('nk-to-slider').addEventListener('input',()=>sliderInput('to'));
- ['nk-search','nk-from','nk-to','nk-class','nk-environment','nk-prefecture','nk-division','nk-impact','nk-cost','nk-type'].forEach(id=>$(id).addEventListener(id==='nk-search'?'input':'change',()=>{if(id==='nk-search'){clearTimeout(update.t);update.t=setTimeout(update,160);return;}if(id==='nk-from'||id==='nk-to')$('nk-period').value='custom';update();}));
+ ['nk-search','nk-from','nk-to','nk-class','nk-environment','nk-prefecture','nk-division','nk-impact','nk-cost','nk-type'].forEach(id=>$(id).addEventListener(id==='nk-search'?'input':'change',()=>{stopHistory();if(id==='nk-search'){clearTimeout(update.t);update.t=setTimeout(update,160);return;}if(id==='nk-from'||id==='nk-to')$('nk-period').value='custom';update();}));
  ['nk-dots','nk-bases','nk-training-areas','nk-network','nk-coverage'].forEach(id=>$(id).addEventListener('change',draw));
  $('nk-recruits').addEventListener('change',()=>{syncFortitudeScale();update();});
  $('nk-dots').addEventListener('change',()=>{syncFortitudeScale();draw();});
- $('nk-reset').addEventListener('click',()=>{$('nk-filter-form').reset();mode='density';root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));syncFortitudeScale();update();resetView();});
+ $('nk-reset').addEventListener('click',()=>{stopHistory();$('nk-filter-form').reset();mode='density';root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));syncFortitudeScale();update();resetView();});
  map.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:view.cx,cy:view.cy,moved:false};skipClick=false;});
  map.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)>5){drag.moved=true;map.setPointerCapture(e.pointerId);map.classList.add('nk-dragging');}if(drag.moved){view.cx=drag.cx-dx/view.scale;view.cy=drag.cy-dy/view.scale;clampView();drag.cx=view.cx;drag.cy=view.cy;drag.x=e.clientX;drag.y=e.clientY;requestDraw();}});
  function endDrag(e){if(!drag||drag.id!==e.pointerId)return;skipClick=drag.moved;drag=null;map.classList.remove('nk-dragging');if(map.hasPointerCapture(e.pointerId))map.releasePointerCapture(e.pointerId);setTimeout(()=>{skipClick=false;},50);}
@@ -339,7 +380,7 @@
  map.addEventListener('keydown',e=>{const t=e.target.closest('[data-nkir-id],[data-base],[data-training],[data-network],[data-cluster],[data-view]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();clickAction(t);return;}if(e.target!==map)return;if(e.key==='+'||e.key==='='){e.preventDefault();zoom(1.5);}else if(e.key==='-'){e.preventDefault();zoom(1/1.5);}else if(e.key.startsWith('Arrow')){e.preventDefault();view.cx+=(e.key==='ArrowRight'?45:e.key==='ArrowLeft'?-45:0)/view.scale;view.cy+=(e.key==='ArrowDown'?45:e.key==='ArrowUp'?-45:0)/view.scale;draw();}});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!$('nk-site')?.open&&$('nk-map-panel').classList.contains('nk-fullscreen')&&!document.getElementById('detail').open){e.preventDefault();clickAction($('nk-expand'));}});
  const world=document.getElementById('world');
- function maybeStart(){if(!world.hidden){if(!loaded)start();else if(wrap.clientWidth){fit=null;mapSize();requestDraw();}}else if($('nk-map-panel').classList.contains('nk-fullscreen'))clickAction($('nk-expand'));}
+ function maybeStart(){if(!world.hidden){if(!loaded)start();else if(wrap.clientWidth){fit=null;mapSize();requestDraw();openIncidentLink();}}else{stopHistory();linkedIncident=null;if($('nk-map-panel').classList.contains('nk-fullscreen'))clickAction($('nk-expand'));}}
  new MutationObserver(maybeStart).observe(world,{attributes:true,attributeFilter:['hidden']});
  maybeStart();
 })((function nkirHelpers(){

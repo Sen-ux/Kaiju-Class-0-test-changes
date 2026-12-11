@@ -111,7 +111,7 @@
     const el = e.target.closest ? e.target.closest('.record') : null;
     if (el !== card) {
       release(card); card = null;
-      if (el && el.offsetWidth < 560 && el.offsetHeight < 760) { card = el; el.classList.add('fx-tilt'); }
+      if (el && el.classList.contains('fx-interactive-art') && el.offsetWidth < 560 && el.offsetHeight < 760) { card = el; el.classList.add('fx-tilt'); }
     }
     if (!card) return;
     px = e.clientX; py = e.clientY;

@@ -201,3 +201,27 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
 #nkir .nk-base-preview .nk-base-open:hover{background:#ffdb56;color:#161616}
 #nkir .nk-base-preview-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #nkir .nk-base-preview-actions button{font-size:11px;line-height:1.25;min-width:0;padding:8px 5px}
+
+/* Optional analysis controls, collapsed by default to keep the map uncluttered. */
+#nkir .nk-analysis{border:1px solid #475d67;background:#1b282f;margin:10px 0;padding:10px;color:#eff3ed}
+#nkir .nk-analysis>summary{cursor:pointer;color:#ffc400;font:700 12px var(--mono,monospace);padding:5px 0}
+#nkir .nk-analysis-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:9px 0}
+#nkir .nk-analysis-row strong{font:700 11px var(--mono,monospace);color:#bacbd3;margin-right:auto}
+#nkir .nk-analysis-row button{min-height:36px;padding:6px 10px}
+#nkir .nk-analysis-row button[aria-pressed=true]{border-color:#ffc400;color:#ffc400}
+#nkir #nk-analysis-status{font-size:11px;color:#c0cdd1;min-height:1em;margin:5px 0}
+#nkir .nk-compare-selects{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#nkir .nk-compare-selects label{display:grid;gap:4px;min-width:0;font-size:11px}
+#nkir .nk-compare-selects select{min-width:0;width:100%}
+#nkir .nk-comparison-grid{display:grid;grid-template-columns:minmax(80px,1fr) repeat(2,minmax(0,1fr));gap:1px;background:#43525a;margin:8px 0;font-size:11px}
+#nkir .nk-comparison-grid>*{padding:6px;background:#19262c;overflow-wrap:anywhere}
+#nkir .nk-comparison-grid>b{color:#ffc400}
+#nk-map .nk-region-selected{fill:#cba42f;fill-opacity:.4;stroke:#ffc400;stroke-width:2}
+#nk-map.nk-region-mode .nk-land{cursor:crosshair}
+#nk-map.nk-region-mode .nk-land:hover{fill:#cba42f;fill-opacity:.65}
+@media(max-width:520px){#nkir .nk-compare-selects{grid-template-columns:1fr}#nkir .nk-comparison-grid>*{padding:4px}}
+
+@media(prefers-reduced-motion:no-preference){
+ #nk-map .nk-network-pin>circle{animation:nk-network-sweep 3.8s linear infinite}
+ @keyframes nk-network-sweep{0%{stroke-dashoffset:0;stroke-opacity:.45}45%{stroke-opacity:.85}100%{stroke-dashoffset:-24;stroke-opacity:.45}}
+}

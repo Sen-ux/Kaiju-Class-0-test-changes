@@ -250,6 +250,8 @@ export function buildSite(T,r,context={}){
    facades(x,z,w,d,hh,type);for(let q=0;q<4;q++){let y=hh+q*Math.min(2.8,rem/5);box('concrete',x+w*.12,y,z+d*.18,w*.58,.22,d*.62,0,(R()-.5)*.14);for(const xx of [-.15,.37])box('steel',x+w*xx,hh+rem*.34,z+d*.40,.24,rem*.68,.24,0,(R()-.5)*.12);}debris(x,z,w*.78,d*.78,10+Math.floor(severity*13));return;}
   counts.ok++;box(base,x,h/2,z,w,h,d);
   facades(x,z,w,d,h,type);
+  // Small, deterministic architectural details use the existing instance batches; no extra random draws.
+  if(r.year>=1960){const side=(Math.abs(Math.floor(x+z))%2?1:-1);box('steel',x+side*w*.45,h*.51,z+d*.505,.095,h*.92,.12);if(type==='house'||type==='apartment'){box('frame',x,h*.76,z+d*.51,w*.62,.11,.14);if(type==='apartment'&&h>9)for(let j=1;j<Math.min(5,Math.floor(h/3.2));j++){const yy=j*3.2;box('frame',x+w*.25,yy+1.25,z+d*.5+.96,w*.30,.075,.10);for(const s of [-1,1])box('frame',x+w*.25+s*w*.14,yy+.77,z+d*.5+.91,.075,.95,.075);}}else if(type==='civic'||type==='shop'){box('concrete',x,.16,z+d*.5+.58,Math.min(w*.55,8),.32,.72);box('steel',x-w*.38,h*.38,z+d*.5+.11,.13,h*.64,.15);}}
   // More specific civic, retail and residential frontage, not just identical window strips.
   if(type==='shop'||type==='civic'){box('glass',x,Math.min(1.7,h*.24),z+d*.5+.14,w*.81,Math.min(2.8,h*.38),.22);box(type==='shop'?'blue':'stone',x,Math.min(h-.3,3.25),z+d*.5+.48,w*.93,.27,.94);for(let j=0;j<4;j++)box('frame',x-w*.36+j*w*.24,1.35,z+d*.5+.27,.12,2.55,.10);}
   if(type==='apartment'&&h>7){for(let j=0;j<Math.floor(h/3.2);j++){box('frame',x-w*.36,1.7+j*3.2,z+d/2+.45,.12,2.1,.16);box('concrete',x+w*.25,1.0+j*3.2,z+d/2+.52,w*.30,.15,1.05);}}

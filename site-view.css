@@ -173,3 +173,15 @@
 #nk-site #sv-sim-clock{position:absolute;left:50%;top:20px;transform:translateX(-50%);font-size:13px}
 #nk-site #sv-sim-seed{position:absolute;left:50%;top:38px;transform:translateX(-50%);opacity:.7;font-size:9px}
 @media(prefers-reduced-motion:no-preference){#nk-site .sv-sim::before{animation:sv-scan 8s linear infinite}@keyframes sv-scan{to{background-position:0 90px}}}
+
+/* Playback and frame-rate diagnostics remain optional and use existing viewer layers. */
+#nk-site .sv-playback{display:grid;gap:7px;margin-bottom:12px;padding:10px;border:1px solid #6a879460;background:#12232b99;border-radius:10px}
+#nk-site .sv-playback>small{font:700 9px var(--mono,monospace);letter-spacing:.09em;color:#a6dcf0}
+#nk-site .sv-playback>strong{color:#ffd166;font-size:13px}
+#nk-site .sv-playback>input{width:100%;accent-color:#ffc400}
+#nk-site .sv-playback>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#nk-site .sv-playback button{padding:8px;border:1px solid #648696;color:#e3f3f8;background:#233943;font-size:11px}
+#nk-site .sv-playback button:disabled{opacity:.5}
+#nk-site .sv-playback p{font-size:10px;color:#a9bbc4;margin:0}
+#nk-site #sv-render-monitor{position:absolute;right:16px;top:38px;color:#d4f5ff;background:#101c23cf;padding:5px 8px;letter-spacing:.03em}
+@media(max-width:760px){#nk-site #sv-render-monitor{top:118px;right:9px}}

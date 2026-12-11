@@ -16,10 +16,9 @@
     to{opacity:1;clip-path:inset(0);transform:none}
   }
   /* First sign-in: the title powers on like a phosphor screen (matches the CRT exit) */
-  .fx-boot .hero-copy>h1{animation:fx-power-on 1s steps(1,end) both;animation-delay:.12s}
+  .fx-boot .hero-copy>h1{animation:fx-power-on var(--kdc-boot-duration,700ms) ease-out both;animation-delay:.12s}
   @keyframes fx-power-on{
-    0%{opacity:0}8%{opacity:1;filter:brightness(2.4)}14%{opacity:.15}22%{opacity:1;filter:brightness(1.6)}
-    30%{opacity:.5}38%{opacity:1;filter:brightness(1.25)}100%{opacity:1;filter:none}
+    0%{opacity:0}25%{opacity:.64}65%{opacity:1}100%{opacity:1}
   }
 
   /* ---- sections below the fold fade up as they arrive ---- */
