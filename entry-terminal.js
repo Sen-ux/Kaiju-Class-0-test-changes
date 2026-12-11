@@ -10,7 +10,7 @@
   const submit=document.getElementById('entry-submit');
   const result=document.getElementById('entry-result');
   const session=document.getElementById('entry-session');
-  const sessionKey='kdc.archive.guest-session.v1';
+  const sessionKey='kdc.archive.guest-session.visual-r2';
   const maxLength=256;
   const blackoutHoldMs=840;
   const fadeFallbackMs=900;
