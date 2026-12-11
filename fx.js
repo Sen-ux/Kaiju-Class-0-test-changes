@@ -1,12 +1,11 @@
 'use strict';
-/* Archive motion layer: page entrances, scroll reveals, card tilt,
+/* Archive motion layer: page entrances, scroll reveals,
    count-up figures and a stationary navigation header.  Purely presentational: it adds and
    removes classes, never changes content, and does nothing when the visitor has
    asked for reduced motion (re-checked every time, so a changed setting applies
    straight away). */
 (() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   const main = document.getElementById('main');
   const chrome = document.querySelector('.site-chrome');
   if (!main) return;
@@ -76,16 +75,16 @@
         if (!e.isIntersecting) continue;
         const el = e.target; io.unobserve(el);
         el.classList.add('fx-in');
-        setTimeout(() => el.classList.remove('fx-armed', 'fx-in'), 900);
+        setTimeout(() => el.classList.remove('fx-armed', 'fx-in'), 600);
       }
-    }, { rootMargin: '0px 0px -8% 0px', threshold: .06 });
+    }, { rootMargin: '0px 0px 10% 0px', threshold: 0 });
     const vh = window.innerHeight; let n = 0;
     const targets = page.id === 'personnel' ? '.personnel-group,.page>section,.page>.hazard' : ARM;
     for (const el of page.querySelectorAll(targets)) {
       if (page.id === 'personnel' && (el.querySelector('.personnel-group') || el.closest('.personnel-group') && !el.matches('.personnel-group'))) continue;
       if (el.classList.contains('fx-armed') || !el.getClientRects().length) continue;
       if (el.getBoundingClientRect().top < vh * .92) continue;     // already on screen: leave it alone
-      el.style.setProperty('--fx-d', ((n++ % 3) * 70) + 'ms');
+      el.style.setProperty('--fx-d', ((n++ % 3) * 40) + 'ms');
       el.classList.add('fx-armed'); io.observe(el);
     }
   }
@@ -118,30 +117,5 @@
       el.textContent = '0'.repeat(pad); requestAnimationFrame(step);
     }
   }
-
-  // ---- card tilt with a moving highlight (mouse only) -------------------------------------
-  let card = null, frame = 0, px = 0, py = 0;
-  const paint = () => {
-    frame = 0; if (!card) return;
-    const r = card.getBoundingClientRect(), x = (px - r.left) / r.width, y = (py - r.top) / r.height;
-    card.style.setProperty('--rx', ((.5 - y) * 5).toFixed(2) + 'deg');
-    card.style.setProperty('--ry', ((x - .5) * 7).toFixed(2) + 'deg');
-    card.style.setProperty('--gx', (x * 100).toFixed(1) + '%');
-    card.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
-  };
-  const release = el => { if (!el) return; el.classList.remove('fx-tilt'); el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); };
-  main.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || still() || !fine.matches) { if (card) { release(card); card = null; } return; }
-    const el = e.target.closest ? e.target.closest('.record') : null;
-    if (el !== card) {
-      release(card); card = null;
-      if (el && el.classList.contains('fx-interactive-art') && el.offsetWidth < 560 && el.offsetHeight < 760) { card = el; el.classList.add('fx-tilt'); }
-    }
-    if (!card) return;
-    px = e.clientX; py = e.clientY;
-    if (!frame) frame = requestAnimationFrame(paint);
-  }, { passive: true });
-  main.addEventListener('pointerleave', () => { release(card); card = null; });
-  document.addEventListener('scroll', () => { if (card) { release(card); card = null; } }, { passive: true, capture: true });
 
 })();

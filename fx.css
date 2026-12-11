@@ -20,21 +20,8 @@
   }
 
   /* ---- sections below the fold fade up as they arrive ---- */
-  .fx-armed{opacity:0;transform:translate3d(0,30px,0)}
-  .fx-armed.fx-in{opacity:1;transform:none;transition:opacity .7s ease-out var(--fx-d,0ms),transform .8s cubic-bezier(.2,.7,.2,1) var(--fx-d,0ms)}
-
-  /* ---- cards tilt toward the pointer and catch a highlight ---- */
-  .record{transition:border-color .15s,box-shadow .15s,transform .4s cubic-bezier(.2,.7,.2,1)}
-  .record.fx-tilt{
-    transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(0);
-    transition:border-color .15s,box-shadow .15s,transform .09s linear;
-    box-shadow:0 14px 26px -12px #0005,0 3px 0 #1717170a;z-index:3;
-  }
-  .record.fx-tilt::after{
-    content:"";position:absolute;inset:0;pointer-events:none;z-index:4;
-    background:radial-gradient(340px circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.3),rgba(255,214,90,.1) 40%,transparent 62%);
-    mix-blend-mode:soft-light;
-  }
+  .fx-armed{opacity:0;transform:translate3d(0,14px,0)}
+  .fx-armed.fx-in{opacity:1;transform:none;transition:opacity .38s ease-out var(--fx-d,0ms),transform .45s cubic-bezier(.2,.7,.2,1) var(--fx-d,0ms)}
 
   /* Homepage hero remains stationary; its original layout is defined in styles.css. */
 
@@ -51,6 +38,32 @@
   @keyframes fx-backdrop{from{opacity:0}to{opacity:1}}
 }
 @media print{.fx-armed{opacity:1!important;transform:none!important}}
+/* ---- Idle terminal ambience --------------------------------------------------------
+   A faint phosphor flicker, fine scanlines and a slow refresh band over the archive.
+   White-on-dark only: on the ivory pages the veil is effectively invisible, so reading
+   is never affected.  Compositor-only (opacity / transform), no blend modes, off for
+   reduced motion, printing and forced colours.  Dialogs sit in the top layer above it. */
+.kdc-screen{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .kdc-screen{display:block;position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+  .kdc-screen>i{position:absolute;inset:0;display:block}
+  .kdc-screen-lines{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.022) 0 1px,transparent 1px 3px)}
+  .kdc-screen-flicker{background:#fff;opacity:0;animation:kdc-flicker 13s linear infinite}
+  .kdc-screen-roll{inset:auto 0 auto 0;top:0;height:26vh;background:linear-gradient(to bottom,transparent,rgba(255,255,255,.04) 45%,rgba(255,255,255,.055) 52%,transparent);transform:translate3d(0,-30vh,0);animation:kdc-roll 11s linear 2s infinite}
+  @keyframes kdc-flicker{
+    0%,100%{opacity:0}
+    4%{opacity:.02}4.5%{opacity:0}5.2%{opacity:.028}5.8%{opacity:0}
+    31%{opacity:.011}32.5%{opacity:0}
+    58%{opacity:.024}58.6%{opacity:.004}59.4%{opacity:.018}61%{opacity:0}
+    83%{opacity:.014}84.2%{opacity:0}
+  }
+  @keyframes kdc-roll{0%{transform:translate3d(0,-30vh,0)}55%,100%{transform:translate3d(0,108vh,0)}}
+  /* status lamp in the header strip breathes like a live terminal */
+  .terminal-network i{animation:kdc-lamp 3.8s ease-in-out infinite}
+  @keyframes kdc-lamp{0%,100%{opacity:1}50%{opacity:.45}}
+}
+@media print,(forced-colors:active){.kdc-screen{display:none!important}}
+
 
 /* Keep the sticky navigation separate from scrolling content, without
    clipping the audio overlay. Personnel keeps its own accordion motion. */
@@ -65,7 +78,7 @@
 #personnel .fx-armed,#personnel .fx-armed.fx-in{transform:none}
 @media(prefers-reduced-motion:no-preference){
   #personnel .fx-armed{opacity:0;transition:none}
-  #personnel .fx-armed.fx-in{opacity:1;transition:opacity .7s ease-out var(--fx-d,0ms)}
+  #personnel .fx-armed.fx-in{opacity:1;transition:opacity .38s ease-out var(--fx-d,0ms)}
   #personnel .fx-armed:focus-within{opacity:1;transition:none}
   #personnel.fx-entering .fx-rise,#personnel.fx-entering .page-heading h1{animation-name:kdc-personnel-fade}
   @keyframes kdc-personnel-fade{from{opacity:0}to{opacity:1}}
