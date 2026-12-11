@@ -50,6 +50,30 @@
   const badge=$('nk-filter-count');badge.hidden=!n;badge.textContent=n;
   $('nk-filter-result').textContent=shown.filter(r=>!r.preview).length+' of '+records.filter(r=>!r.preview).length+' records shown';
  }
+ // "Start here": a few notable records, worked out from the data so nothing needs hand upkeep.
+ function initialiseStartRow(){
+  const box=$('nk-start'),list=$('nk-start-list');if(!box||!list)return;
+  const real=records.filter(r=>!r.preview&&r.coordinates),inc=real.filter(r=>r.record_type==='incident');
+  const yr=r=>Number(r.year??String(r.date||'').slice(0,4))||0,when=r=>String(r.date||(yr(r)+'-01-01'));
+  const taken=new Set(),pick=(pool,order)=>{const r=pool.filter(x=>!taken.has(x.id)).sort(order)[0];if(r)taken.add(r.id);return r;};
+  const picks=[
+   ['Strongest on record',pick(inc.filter(r=>Number.isFinite(r.fortitude)),(a,b)=>b.fortitude-a.fortitude)],
+   ['Most recent',pick(inc,(a,b)=>when(b).localeCompare(when(a)))],
+   ['Earliest record',pick(real.filter(r=>yr(r)>0),(a,b)=>yr(a)-yr(b)||when(a).localeCompare(when(b)))],
+   ['Linked specimen',pick(inc.filter(r=>r.archive_id),(a,b)=>(b.fortitude||0)-(a.fortitude||0))]
+  ].filter(p=>p[1]);
+  list.innerHTML=picks.map(([label,r])=>'<button type="button" class="nk-start-chip" data-start="'+h(r.id)+'"><span>'+h(label)+'</span><small>'+h((r.fortitude==null?'F ?':'F'+r.fortitude.toFixed(1))+' · '+r.location)+'</small></button>').join('')
+   +'<button type="button" class="nk-start-chip" data-start="random"><span>Random record</span><small>Open any report</small></button>';
+  box.addEventListener('click',e=>{
+   const b=e.target.closest('[data-start]');if(!b)return;
+   let id=b.dataset.start;
+   if(id==='random'){const pool=shown.filter(r=>!r.preview&&r.coordinates&&r.id!==selected),src=pool.length?pool:real;id=src[Math.floor(Math.random()*src.length)].id;}
+   const r=records.find(x=>x.id===id);if(!r)return;
+   if(!shown.includes(r))$('nk-reset').click();
+   closePop();locate(r.coordinates,7);showRecord(id);
+  });
+  box.hidden=false;
+ }
  const xy=([lon,lat])=>[(lon-120)*31.15,(46-lat)*38.46];
  // Same geographic projection for imagery and every vector overlay. Longitudes beyond 180
  // continue east across the dateline. The crop is 65 E to 195 E, 5 S to 75 N.
@@ -371,7 +395,7 @@
    $('nk-prefecture').insertAdjacentHTML('beforeend',[...new Set((geo?.features||[]).map(f=>f.properties.shapeName).concat(records.map(r=>r.prefecture).filter(Boolean)))].sort().map(v=>option(v)).join(''));
    $('nk-division').insertAdjacentHTML('beforeend',bases.map(b=>option(b.division_id,b.division_id+' / '+b.name)).join(''));
    $('nk-base-list').innerHTML=bases.map(b=>'<button type="button" data-base="'+h(b.division_id)+'"><span class="nk-base-num">'+h(b.division_id)+'</span><span><strong>'+h(b.name)+'</strong><small>'+h(b.area)+'</small></span><span aria-hidden="true">↗</span></button>').join('');
-   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;syncFortitudeScale();mapSize();view={...fit};update();initialiseAnalysis();openIncidentLink();
+   loaded=true;loading=false;$('nk-loading').hidden=true;$('nk-content').hidden=false;syncFortitudeScale();mapSize();view={...fit};update();initialiseAnalysis();initialiseStartRow();openIncidentLink();
    if(typeof ResizeObserver==='function'){new ResizeObserver(()=>{if(!wrap.clientWidth)return;const old=fit?.scale;fit=null;mapSize();if(!view)view={...fit};else if(old&&view.scale<=old*1.02)view={...fit};requestDraw();}).observe(wrap);}
    else window.addEventListener('resize',()=>{fit=null;mapSize();requestDraw();});
   }catch(e){loading=false;$('nk-loading').textContent='Incident register unavailable. Other world records remain accessible. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';retry.addEventListener('click',start);$('nk-loading').append(retry);console.error('NKIR',e);}

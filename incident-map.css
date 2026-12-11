@@ -270,3 +270,14 @@ body.nk-map-open{overflow:hidden}#nkir .nk-fullscreen{position:fixed;inset:12px;
  .nk-drawer{left:0;right:0;bottom:0;width:auto;top:var(--nk-sheet-top,100px);border-left:0;border-right:0}
 }
 @media(prefers-reduced-motion:reduce){.nk-drawer,.nk-tool::after,.nk-base-pin.nk-compact .nk-base-label{transition:none}}
+
+/* Start here: featured records above the map */
+.nk-start{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+.nk-start[hidden]{display:none}
+.nk-start-label{flex:none;font:700 10px/1.3 var(--mono,monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--nk-yellow)}
+.nk-start-list{display:flex;flex-wrap:nowrap;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+#nkir .nk-start-chip{flex:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;max-width:200px;min-height:44px;padding:5px 12px;border:1px solid var(--nk-line);background:#1b2226;color:var(--nk-paper);text-align:left}
+#nkir .nk-start-chip span{font-size:12px;font-weight:700;line-height:1.25}
+#nkir .nk-start-chip small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.3}
+#nkir .nk-start-chip:hover,#nkir .nk-start-chip:focus-visible{border-color:var(--nk-yellow);background:#262a22}
+@media(max-width:760px){.nk-start{flex-direction:column;align-items:stretch;gap:6px}#nkir .nk-start-chip{min-width:148px}}

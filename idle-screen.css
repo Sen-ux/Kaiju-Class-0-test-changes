@@ -42,3 +42,17 @@
   @keyframes kdc-caret{0%,55%{opacity:.75}56%,100%{opacity:0}}
 }
 @media print,(forced-colors:active){.kdc-screen{display:none!important}}
+
+/* Header session clock and footer effects switch */
+.terminal-clock{margin-left:8px;color:#dbd7cc;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.footer-end{display:flex;align-items:center;gap:18px}
+.kdc-effects{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 11px;border:1px solid #4a473f;background:transparent;color:#c7c3ba;font:10px var(--mono,monospace);letter-spacing:.5px}
+.kdc-effects i{font-style:normal;font-weight:700;color:#171717;background:#ffc400;padding:2px 5px}
+.kdc-effects[aria-checked=false] i{background:#4a473f;color:#c7c3ba}
+.kdc-effects:hover,.kdc-effects:focus-visible{border-color:#ffc400;color:#fff}
+@media (max-width:760px){.kdc-effects{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.kdc-effects{display:none}}
+/* switched off by the visitor */
+html.kdc-calm .kdc-screen{display:none!important}
+html.kdc-calm .terminal-network i,html.kdc-calm .terminal-module::after{animation:none}
+html.kdc-calm .terminal-module::after{opacity:0}
