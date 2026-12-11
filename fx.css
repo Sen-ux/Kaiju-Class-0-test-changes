@@ -61,8 +61,12 @@
 #site-chrome .brand,#site-chrome #nav,#site-chrome #nav a{filter:none;backdrop-filter:none;animation:none;transform:none;will-change:auto}
 @media print{#site-chrome.kdc-fixed-chrome{position:static}#site-shell>.kdc-chrome-space{display:none!important}}
 #personnel{isolation:isolate}
-#personnel .fx-armed,#personnel .fx-armed.fx-in{opacity:1;transform:none;transition:none}
+/* Personnel reveals: opacity only, matching the other modules' fade timing. */
+#personnel .fx-armed,#personnel .fx-armed.fx-in{transform:none}
 @media(prefers-reduced-motion:no-preference){
+  #personnel .fx-armed{opacity:0;transition:none}
+  #personnel .fx-armed.fx-in{opacity:1;transition:opacity .7s ease-out var(--fx-d,0ms)}
+  #personnel .fx-armed:focus-within{opacity:1;transition:none}
   #personnel.fx-entering .fx-rise,#personnel.fx-entering .page-heading h1{animation-name:kdc-personnel-fade}
   @keyframes kdc-personnel-fade{from{opacity:0}to{opacity:1}}
 }

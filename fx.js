@@ -69,8 +69,8 @@
   const ARM = '.page>section,.page>.stats,.page>.hazard,.personnel-group,.standard-family,.cards>.record,.director-message,.ops-feed';
   let io = null;
   function arm(page) {
-    // Personnel must remain readable while scrolling, without moving groups or cards.
-    if (page.id === 'personnel' || still() || !('IntersectionObserver' in window)) return;
+    // Personnel uses the shared reveal observer with opacity-only styling.
+    if (still() || !('IntersectionObserver' in window)) return;
     io = io || new IntersectionObserver(entries => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
@@ -80,13 +80,27 @@
       }
     }, { rootMargin: '0px 0px -8% 0px', threshold: .06 });
     const vh = window.innerHeight; let n = 0;
-    for (const el of page.querySelectorAll(ARM)) {
+    const targets = page.id === 'personnel' ? '.personnel-group,.page>section,.page>.hazard' : ARM;
+    for (const el of page.querySelectorAll(targets)) {
+      if (page.id === 'personnel' && (el.querySelector('.personnel-group') || el.closest('.personnel-group') && !el.matches('.personnel-group'))) continue;
       if (el.classList.contains('fx-armed') || !el.getClientRects().length) continue;
       if (el.getBoundingClientRect().top < vh * .92) continue;     // already on screen: leave it alone
       el.style.setProperty('--fx-d', ((n++ % 3) * 70) + 'ms');
       el.classList.add('fx-armed'); io.observe(el);
     }
   }
+
+  // Keyboard access must not depend on the reveal completing.
+  document.addEventListener('focusin', e => {
+    const el = e.target.closest?.('#personnel .fx-armed');
+    if (el) { io?.unobserve(el); el.classList.remove('fx-armed','fx-in'); }
+  });
+  reduce.addEventListener?.('change', () => {
+    if (!still()) return;
+    for (const el of main.querySelectorAll('.fx-armed')) {
+      io?.unobserve(el); el.classList.remove('fx-armed','fx-in');
+    }
+  });
 
   // ---- count-up for headline figures --------------------------------------------------
   function countUp(page) {
