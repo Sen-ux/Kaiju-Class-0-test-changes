@@ -22,7 +22,10 @@
     const update = () => {
       ticking = false;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, window.scrollY / max) : 0).toFixed(4) + ')';
+      // Use whole-pixel width rather than a transformed layer in the sticky header.
+      const progress = max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+      const width = Math.round(chrome.clientWidth * progress) + 'px';
+      if (bar.style.width !== width) bar.style.width = width;
       chrome.classList.toggle('is-scrolled', window.scrollY > 8);
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
@@ -60,7 +63,8 @@
   const ARM = '.page>section,.page>.stats,.page>.hazard,.personnel-group,.standard-family,.cards>.record,.director-message,.ops-feed';
   let io = null;
   function arm(page) {
-    if (still() || !('IntersectionObserver' in window)) return;
+    // Personnel must remain readable while scrolling, without moving groups or cards.
+    if (page.id === 'personnel' || still() || !('IntersectionObserver' in window)) return;
     io = io || new IntersectionObserver(entries => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;

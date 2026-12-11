@@ -1,6 +1,6 @@
 /* Archive motion layer (see fx.js).  Everything that moves lives inside the
    no-preference query; reduced-motion visitors get the plain archive. */
-.fx-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,#ffc400,#ffe27a 70%,#fff3bf);transform:scaleX(0);transform-origin:0 50%;pointer-events:none;z-index:2;box-shadow:0 0 8px #ffc40088}
+.fx-progress{position:absolute;left:0;bottom:0;width:0;height:2px;background:linear-gradient(90deg,#ffc400,#ffe27a 70%,#fff3bf);pointer-events:none;z-index:2}
 .site-chrome.is-scrolled>.top{box-shadow:0 10px 26px -10px #000c}
 
 @media (prefers-reduced-motion:no-preference){
@@ -53,3 +53,15 @@
   @keyframes fx-backdrop{from{opacity:0}to{opacity:1}}
 }
 @media print{.fx-armed{opacity:1!important;transform:none!important}.fx-progress{display:none}}
+
+/* Keep the sticky navigation separate from scrolling content, without
+   clipping the audio overlay. Personnel keeps its own accordion motion. */
+#site-chrome{isolation:isolate}
+#site-chrome>.top{background:var(--ink);transform:none;filter:none;backdrop-filter:none}
+body[data-module="02"] #site-chrome>.top{box-shadow:0 3px 0 #1717171a}
+#personnel{isolation:isolate}
+#personnel .fx-armed,#personnel .fx-armed.fx-in{opacity:1;transform:none;transition:none}
+@media(prefers-reduced-motion:no-preference){
+  #personnel.fx-entering .fx-rise,#personnel.fx-entering .page-heading h1{animation-name:kdc-personnel-fade}
+  @keyframes kdc-personnel-fade{from{opacity:0}to{opacity:1}}
+}

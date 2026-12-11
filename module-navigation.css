@@ -24,6 +24,13 @@
   from {opacity:0;transform:perspective(1200px) translate3d(0,14px,-32px) rotateX(-1.6deg);}
   to {opacity:1;transform:none;}
 }
+/* Personnel enters and exits at its natural size. */
+@media(prefers-reduced-motion:no-preference){
+  #personnel.module-page-in{animation-name:kdc-personnel-module-in}
+  #personnel.module-page-out{animation-name:kdc-personnel-module-out}
+  @keyframes kdc-personnel-module-in{from{opacity:0}to{opacity:1}}
+  @keyframes kdc-personnel-module-out{from{opacity:1}to{opacity:0}}
+}
 @keyframes kdc-module-scan {
   from {transform:translateY(0);opacity:1;}
   to {transform:translateY(min(70vh,620px));opacity:0;}
