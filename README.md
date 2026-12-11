@@ -203,3 +203,7 @@ CRT screen compression and phosphor layers use a shared 1,000 ms duration, follo
 The 3D viewer offers adaptive automatic rendering (measured frame rate), explicit performance/balanced/high/ultra modes, an optional frame-rate monitor, and a paused render loop when the tab is hidden. Incident phase playback sequences existing scene layers; it does not reconstruct an exact battle or reverse the baked structural damage. Recovery is available only where the record supports it. Facility and incident facade details are built with existing instance batches. Music remembers the last track's playback position; its top-right overlay is unchanged.
 
 Further large-scope work (full animated incident reconstruction, authoring weapon models, bespoke biological illustrations, automated Pages build configuration and true two-stream audio crossfading) is outside this release.
+
+### Navigation rendering correction
+
+The animated scroll-progress strip and scroll-dependent header shadow were removed. The archive header is viewport-fixed with a ResizeObserver-measured spacer (sticky fallback), preserving the original header height, mobile menu, module colours and independent audio overlay. Personnel remains fade-only during module changes; its accordion animations are unchanged.

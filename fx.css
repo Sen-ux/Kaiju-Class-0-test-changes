@@ -1,7 +1,5 @@
 /* Archive motion layer (see fx.js).  Everything that moves lives inside the
    no-preference query; reduced-motion visitors get the plain archive. */
-.fx-progress{position:absolute;left:0;bottom:0;width:0;height:2px;background:linear-gradient(90deg,#ffc400,#ffe27a 70%,#fff3bf);pointer-events:none;z-index:2}
-.site-chrome.is-scrolled>.top{box-shadow:0 10px 26px -10px #000c}
 
 @media (prefers-reduced-motion:no-preference){
   /* ---- entrance: items rise out of the screen with a little depth ---- */
@@ -52,13 +50,16 @@
   @keyframes fx-dialog-in{from{opacity:0;transform:perspective(1100px) translate3d(0,22px,-60px) rotateX(5deg) scale(.985)}to{opacity:1;transform:none}}
   @keyframes fx-backdrop{from{opacity:0}to{opacity:1}}
 }
-@media print{.fx-armed{opacity:1!important;transform:none!important}.fx-progress{display:none}}
+@media print{.fx-armed{opacity:1!important;transform:none!important}}
 
 /* Keep the sticky navigation separate from scrolling content, without
    clipping the audio overlay. Personnel keeps its own accordion motion. */
 #site-chrome{isolation:isolate}
-#site-chrome>.top{background:var(--ink);transform:none;filter:none;backdrop-filter:none}
-body[data-module="02"] #site-chrome>.top{box-shadow:0 3px 0 #1717171a}
+#site-chrome.kdc-fixed-chrome{position:fixed;top:0;left:0;right:0;width:auto;z-index:20;transform:none;filter:none;backdrop-filter:none;will-change:auto}
+#site-shell>.kdc-chrome-space{flex:0 0 auto;height:0;pointer-events:none}
+#site-chrome>.top{background:var(--ink);transform:none;filter:none;backdrop-filter:none;animation:none;box-shadow:none}
+#site-chrome .brand,#site-chrome #nav,#site-chrome #nav a{filter:none;backdrop-filter:none;animation:none;transform:none;will-change:auto}
+@media print{#site-chrome.kdc-fixed-chrome{position:static}#site-shell>.kdc-chrome-space{display:none!important}}
 #personnel{isolation:isolate}
 #personnel .fx-armed,#personnel .fx-armed.fx-in{opacity:1;transform:none;transition:none}
 @media(prefers-reduced-motion:no-preference){

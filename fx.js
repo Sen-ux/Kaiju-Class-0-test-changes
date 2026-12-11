@@ -1,6 +1,6 @@
 'use strict';
 /* Archive motion layer: page entrances, scroll reveals, card tilt,
-   count-up figures and a scroll progress line.  Purely presentational: it adds and
+   count-up figures and a stationary navigation header.  Purely presentational: it adds and
    removes classes, never changes content, and does nothing when the visitor has
    asked for reduced motion (re-checked every time, so a changed setting applies
    straight away). */
@@ -14,23 +14,29 @@
   const locked = () => document.body.classList.contains('entry-locked');
   const timers = new WeakMap();
 
-  // ---- scroll progress + header depth ----------------------------------------
-  let bar = null, ticking = false;
-  if (chrome) {
-    bar = document.createElement('i'); bar.className = 'fx-progress'; bar.setAttribute('aria-hidden', 'true');
-    chrome.append(bar);
-    const update = () => {
-      ticking = false;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      // Use whole-pixel width rather than a transformed layer in the sticky header.
-      const progress = max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
-      const width = Math.round(chrome.clientWidth * progress) + 'px';
-      if (bar.style.width !== width) bar.style.width = width;
-      chrome.classList.toggle('is-scrolled', window.scrollY > 8);
+  // The navigation is viewport-fixed once visible, not a scroll-driven layer.
+  // A measured, non-interactive spacer reserves the exact original layout height.
+  // ResizeObserver updates only on layout changes (including the mobile menu).
+  // Without ResizeObserver the original sticky header remains available.
+  if (chrome && typeof ResizeObserver === 'function') {
+    const spacer = document.createElement('div');
+    spacer.className = 'kdc-chrome-space';
+    spacer.setAttribute('aria-hidden', 'true');
+    chrome.after(spacer);
+    const syncChrome = () => {
+      const height = chrome.offsetHeight;
+      if (!height) {
+        spacer.style.height = '0px';
+        chrome.classList.remove('kdc-fixed-chrome');
+        return;
+      }
+      const value = height + 'px';
+      if (spacer.style.height !== value) spacer.style.height = value;
+      if (!chrome.classList.contains('kdc-fixed-chrome')) chrome.classList.add('kdc-fixed-chrome');
     };
-    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
-    window.addEventListener('resize', update);
-    update();
+    const observer = new ResizeObserver(syncChrome);
+    observer.observe(chrome);
+    syncChrome();
   }
 
   // ---- page entrance: staggered rise, once per visit to a module ------------------
