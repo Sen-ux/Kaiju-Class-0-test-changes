@@ -10,7 +10,7 @@
     from{opacity:0;transform:perspective(900px) translate3d(0,26px,-40px) rotateX(6deg)}
     to{opacity:1;transform:none}
   }
-  .fx-entering .page-heading h1,.fx-entering .hero-copy>h1{animation:fx-wipe .8s cubic-bezier(.2,.75,.2,1) both;animation-delay:calc(var(--fx-i,0)*55ms)}
+  .fx-entering .page-heading h1{animation:fx-wipe .8s cubic-bezier(.2,.75,.2,1) both;animation-delay:calc(var(--fx-i,0)*55ms)}
   @keyframes fx-wipe{
     from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-14px) skewX(-5deg)}
     to{opacity:1;clip-path:inset(0);transform:none}
@@ -39,22 +39,7 @@
     mix-blend-mode:soft-light;
   }
 
-  /* ---- hero: depth and a lamp that follows the pointer ---- */
-  .hero::before{
-    content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-    background:radial-gradient(560px circle at var(--hsx,72%) var(--hsy,38%),rgba(255,196,0,.11),transparent 62%);
-    mix-blend-mode:screen;
-  }
-  .hero-fallback{transform:skew(-8deg) translate3d(calc(var(--hpx,0)*-16px),calc(var(--hpy,0)*-11px),0);transition:transform .35s cubic-bezier(.2,.7,.2,1)}
-  .hero-art img{transform:scale(1.045) translate3d(calc(var(--hpx,0)*-10px),calc(var(--hpy,0)*-6px),0);transition:transform .45s cubic-bezier(.2,.7,.2,1)}
-  .hero-copy{transform:translate3d(calc(var(--hpx,0)*5px),calc(var(--hpy,0)*3px),0);transition:transform .5s cubic-bezier(.2,.7,.2,1)}
-  /* The emblem pulses on the same 4.8 s heartbeat as the login lattice. */
-  .hero-fallback::before{
-    content:"";position:absolute;inset:-22% -30%;z-index:-1;pointer-events:none;
-    background:radial-gradient(closest-side,rgba(255,196,0,.34),rgba(255,160,0,.1) 55%,transparent 75%);
-    animation:fx-heartbeat 4.8s ease-in-out infinite;
-  }
-  @keyframes fx-heartbeat{0%,100%{opacity:.25;transform:scale(.94)}8%{opacity:1;transform:scale(1.02)}16%{opacity:.5;transform:scale(.98)}24%{opacity:.85;transform:scale(1.04)}60%{opacity:.3;transform:scale(.95)}}
+  /* Homepage hero remains stationary; its original layout is defined in styles.css. */
 
   /* ---- controls ---- */
   .cta{position:relative;overflow:hidden;transition:background-color .18s,border-color .18s,transform .12s}

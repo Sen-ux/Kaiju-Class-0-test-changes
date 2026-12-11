@@ -1,5 +1,5 @@
 'use strict';
-/* Archive motion layer: page entrances, scroll reveals, card tilt, hero parallax,
+/* Archive motion layer: page entrances, scroll reveals, card tilt,
    count-up figures and a scroll progress line.  Purely presentational: it adds and
    removes classes, never changes content, and does nothing when the visitor has
    asked for reduced motion (re-checked every time, so a changed setting applies
@@ -31,7 +31,7 @@
   }
 
   // ---- page entrance: staggered rise, once per visit to a module ------------------
-  const RISE = '.page-heading>*,.hero-copy>*,.hero-art,.stats>div,.controls,.ops-strength,.personnel-toolbar,.hazard';
+  const RISE = '.page-heading>*,.stats>div,.controls,.ops-strength,.personnel-toolbar,.hazard';
   function enter(page, boot) {
     if (!page || still() || (locked() && !boot)) return; // the boot call runs while the veil is still lifting
     clearTimeout(timers.get(page));
@@ -120,22 +120,4 @@
   main.addEventListener('pointerleave', () => { release(card); card = null; });
   document.addEventListener('scroll', () => { if (card) { release(card); card = null; } }, { passive: true, capture: true });
 
-  // ---- hero: pointer parallax and a spotlight ----------------------------------------------------
-  const hero = document.querySelector('.hero');
-  if (hero) {
-    let hf = 0, hx = 0, hy = 0;
-    const move = () => {
-      hf = 0; const r = hero.getBoundingClientRect();
-      const nx = (hx - r.left) / r.width, ny = (hy - r.top) / r.height;
-      hero.style.setProperty('--hpx', ((nx - .5) * 2).toFixed(3));
-      hero.style.setProperty('--hpy', ((ny - .5) * 2).toFixed(3));
-      hero.style.setProperty('--hsx', (nx * 100).toFixed(1) + '%');
-      hero.style.setProperty('--hsy', (ny * 100).toFixed(1) + '%');
-    };
-    hero.addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse' || still() || !fine.matches) return;
-      hx = e.clientX; hy = e.clientY; if (!hf) hf = requestAnimationFrame(move);
-    }, { passive: true });
-    hero.addEventListener('pointerleave', () => { hero.style.setProperty('--hpx', 0); hero.style.setProperty('--hpy', 0); });
-  }
 })();
