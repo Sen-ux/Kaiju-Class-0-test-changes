@@ -185,3 +185,18 @@
 #nk-site .sv-playback p{font-size:10px;color:#a9bbc4;margin:0}
 #nk-site #sv-render-monitor{position:absolute;right:16px;top:38px;color:#d4f5ff;background:#101c23cf;padding:5px 8px;letter-spacing:.03em}
 @media(max-width:760px){#nk-site #sv-render-monitor{top:118px;right:9px}}
+
+/* Phase timeline: one continuous slider with the four phases marked along it */
+#nk-site .sv-playback .sv-phase-track{display:block;position:relative;padding-bottom:30px}
+#nk-site .sv-playback .sv-phase-track>input{display:block;width:100%;margin:6px 0 0;accent-color:#ffc400;height:22px}
+#nk-site .sv-phase-ticks{position:absolute;left:8px;right:8px;top:28px;height:24px;display:block}
+#nk-site .sv-playback .sv-phase-ticks button{position:absolute;top:0;transform:translateX(-50%);padding:9px 1px 2px;border:0;background:transparent;color:#a9bbc4;font:700 8.5px/1.2 var(--mono,monospace);letter-spacing:0;white-space:nowrap;cursor:pointer}
+#nk-site .sv-playback .sv-phase-ticks button::before{content:"";position:absolute;top:0;left:50%;width:1px;height:6px;background:#648696}
+#nk-site .sv-playback .sv-phase-ticks button:first-child{transform:none}
+#nk-site .sv-playback .sv-phase-ticks button:first-child::before{left:0}
+#nk-site .sv-playback .sv-phase-ticks button:last-child{transform:translateX(-100%)}
+#nk-site .sv-playback .sv-phase-ticks button:last-child::before{left:auto;right:0}
+#nk-site .sv-playback .sv-phase-ticks button:hover,#nk-site .sv-playback .sv-phase-ticks button:focus-visible{color:#ffd166}
+#nk-site .sv-playback .sv-phase-ticks button[aria-pressed=true]{color:#ffd166}
+#nk-site .sv-playback .sv-phase-ticks button[aria-pressed=true]::before{background:#ffd166}
+@media (pointer:coarse){#nk-site .sv-playback .sv-phase-ticks button{min-height:34px}#nk-site .sv-playback .sv-phase-track{padding-bottom:42px}}

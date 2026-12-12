@@ -55,7 +55,7 @@ function shell(){
  });
  selectSettings();dlg.querySelector('.sv-top-actions [data-v=settings]').setAttribute('aria-expanded','false');
 }
-function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=20261211-r3'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}})),fetch('data/kdc-facilities.json?v=2').then(r=>{if(!r.ok)throw Error('Facility directory unavailable');return r.json();}).catch(()=>({facilities:[]})),fetch('data/kdc-bases.json?v=20261208-nkir1').then(r=>{if(!r.ok)throw Error('Base directory unavailable');return r.json();}).catch(()=>({bases:[]})),fetch('data/site-designs.json?v=1').then(r=>{if(!r.ok)throw Error('Scene design profiles unavailable');return r.json();}).catch(()=>({profiles:{}}))]).catch(e=>{library=null;throw e;}));}
+function load(){return library||(library=Promise.all([import('./vendor/three.module.min.js'),import('./site-scape.js?v=20261211-r4'),fetch('data/site-geography.json?v=1').then(r=>{if(!r.ok)throw Error('Regional context unavailable');return r.json();}).catch(()=>({profiles:{},unavailable:true})),fetch('data/recruit-field-reports.json?v=1').then(r=>{if(!r.ok)throw Error('Field previews unavailable');return r.json();}).catch(()=>({records:[],profiles:{}})),fetch('data/kdc-facilities.json?v=2').then(r=>{if(!r.ok)throw Error('Facility directory unavailable');return r.json();}).catch(()=>({facilities:[]})),fetch('data/kdc-bases.json?v=20261208-nkir1').then(r=>{if(!r.ok)throw Error('Base directory unavailable');return r.json();}).catch(()=>({bases:[]})),fetch('data/site-designs.json?v=1').then(r=>{if(!r.ok)throw Error('Scene design profiles unavailable');return r.json();}).catch(()=>({profiles:{}}))]).catch(e=>{library=null;throw e;}));}
 function stop(){
  if(!run)return;const v=run;run=null;cancelAnimationFrame(v.raf);v.off.forEach(f=>f());const geometry=new Set(),materials=new Set();
  v.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of [].concat(o.material||[]))materials.add(m);if(o.isInstancedMesh)o.dispose?.();});
@@ -115,7 +115,7 @@ async function open(id,from,opt={}){
    refreshUI();if(animate)go(currentPose());else applyPose(currentPose());
   }
   function resize(){const width=cv.clientWidth,height=cv.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);const aspect=width/height;if(Math.abs(cam.aspect-aspect)>.0001){cam.aspect=aspect;cam.updateProjectionMatrix();refit();}}
-  let activeQuality='',qualityTier=2,phaseStep=-1,phasePlaying=false,phaseLast=0,frameSum=0,frameCount=0,qualitySamples=0,lastFps=0,contextLost=false;
+  let activeQuality='',qualityTier=2,phaseStep=-1,phaseT=0,phaseGlide=null,phasePlaying=false,phaseLast=0,frameSum=0,frameCount=0,qualitySamples=0,lastFps=0,contextLost=false;
   const tierNames=['Performance','Balanced','High','Ultra'];
   const phaseNames=['Emergence','Response','Suppression','Recovery'];
   const phaseMax=S.recovery.available?3:2;
@@ -123,10 +123,81 @@ async function open(id,from,opt={}){
   function recoveryActive(){return S.recovery.available&&(phaseStep>=0?phaseStep===3:settings.recovery);}
   function layerVisible(key){if(facility||phaseStep<0)return settings[key];if(key==='route')return phaseStep<=2;if(key==='damage')return phaseStep>=2;if(key==='fall')return phaseStep>=2;if(key==='personnel'||key==='vehicles')return phaseStep===1||phaseStep===2;return settings[key];}
   function memberVisible(p){return p.kind==='recovery-member'?recoveryActive():layerVisible('personnel')&&!recoveryActive();}
-  function syncPlayback(){const panel=$('sv-playback');if(!panel)return;const range=$('sv-phase-range');range.max=phaseMax;range.value=Math.max(0,phaseStep);range.disabled=false;$('sv-phase-label').textContent=phaseStep<0?'Manual layers':phaseNames[phaseStep];$('sv-phase-play').textContent=phasePlaying?'Pause':phaseStep<0?'Play phases':'Play';$('sv-phase-play').setAttribute('aria-pressed',String(phasePlaying));$('sv-phase-exit').disabled=phaseStep<0;}
-  function setPhase(step){phaseStep=Math.max(0,Math.min(phaseMax,step));syncPlayback();applySettings();}
-  function stopPlayback(){phasePlaying=false;phaseStep=-1;syncPlayback();}
-  function updatePlayback(now){if(!phasePlaying)return;if(now-phaseLast<2800)return;phaseLast=now;if(phaseStep>=phaseMax){phasePlaying=false;syncPlayback();return;}setPhase(phaseStep+1);}
+  // ---- Continuous phase timeline ---------------------------------------------------------------
+  // phaseT runs from 0 to phaseMax; Emergence, Response, Suppression and Recovery sit on the whole numbers and
+  // everything between is interpolated: the route is drawn and the damage swept along it, personnel and vehicles
+  // fade in, then the recovery crews fade in. phaseStep is the nearest whole phase (labels, panels, selection).
+  const PHASE_RES=30,PHASE_SECONDS=3.2;
+  const ease=(a,b,t)=>{const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x);};
+  const matBase=new Map(),rootMats=new WeakMap(),rootK=new WeakMap();
+  let tlActive=false,tlLine=null,tlLineCount=0,tlRouteItems=null,tlDamage=null;
+  const put=(el,prop,v)=>{if(el&&el[prop]!==v)el[prop]=v;};
+  function matsOf(root){let list=rootMats.get(root);if(list)return list;const set=new Set();root.traverse(o=>{const m=o.material;if(!m)return;for(const x of Array.isArray(m)?m:[m])set.add(x);});list=[...set];for(const m of list)if(!matBase.has(m))matBase.set(m,{o:m.opacity,t:m.transparent});rootMats.set(root,list);return list;}
+  function fadeMats(root,k){for(const m of matsOf(root)){const b=matBase.get(m);m.opacity=b.o*k;if(k<1&&!m.transparent){m.transparent=true;m.needsUpdate=true;}}}
+  function fadeRoot(root,k){if(!root||rootK.get(root)===k)return false;rootK.set(root,k);const was=root.visible;root.visible=k>.004;root.userData.tl=k;if(root.visible)fadeMats(root,k);return was!==root.visible;}
+  function timelineParts(){
+   if(tlRouteItems)return;
+   tlLine=S.routeLayer.children.find(o=>o.isLine)||null;tlLineCount=tlLine?tlLine.geometry.attributes.position.count:0;
+   tlRouteItems=S.routeLayer.children.filter(o=>!o.isLine&&o.userData&&o.userData.frac!==undefined);
+   tlDamage=[];S.damageLayer.traverse(o=>{if(o.userData&&o.userData.frac!==undefined)tlDamage.push(o);});
+   for(const o of tlDamage)if(o.userData.fade&&o.material&&!matBase.has(o.material))matBase.set(o.material,{o:o.material.opacity,t:o.material.transparent});
+  }
+  function applyTimeline(){
+   if(facility||phaseStep<0)return;
+   tlActive=true;timelineParts();
+   const t=phaseT,rec=S.recovery.available;let flip=false;
+   const routeK=rec?1-ease(2.1,3,t):1,progress=ease(0,1.9,t),edge=ease(1.25,2.35,t)*1.12;
+   const persK=ease(.5,1.15,t)*(rec?1-ease(2.25,3,t):1),recK=rec?ease(2.45,3,t):0,fallK=ease(1.6,2.2,t);
+   // route: drawn from the emergence point toward the neutralisation point, then fading as recovery begins
+   if(tlLine)tlLine.geometry.setDrawRange(0,Math.max(2,Math.ceil(tlLineCount*progress)));
+   for(const a of tlRouteItems)a.visible=routeK>.004&&a.userData.frac<=progress;
+   const routeWas=S.routeLayer.visible;S.routeLayer.visible=routeK>.004;if(S.routeLayer.visible){fadeMats(S.routeLayer,routeK);for(const a of tlRouteItems)a.visible=a.userData.frac<=progress;}flip=flip||routeWas!==S.routeLayer.visible;
+   // damage: swept along the route behind the advancing kaiju
+   const dmgWas=S.damageLayer.visible;S.damageLayer.visible=edge>.004;flip=flip||dmgWas!==S.damageLayer.visible;
+   for(const o of tlDamage){const k=clamp((edge-o.userData.frac)/.1,0,1),u=o.userData;
+    if(u.pop)o.visible=k>=.5;
+    else if(u.fade){o.visible=k>.004;if(o.visible&&o.material)o.material.opacity=matBase.get(o.material).o*k;}
+    else{o.visible=k>.004;o.scale.setScalar(Math.max(k,.001));}}
+   flip=fadeRoot(S.personnelLayer,persK)||flip;flip=fadeRoot(S.vehicleLayer,persK)||flip;flip=fadeRoot(S.recoveryLayer,recK)||flip;
+   for(const p of S.markers){const o=p.object;if(!o||p.kind==='facility')continue;
+    if(p.kind==='emergence'){o.visible=routeK>.004;o.userData.tl=routeK;}
+    else if(p.kind==='wreck'){o.visible=edge>=1.02;o.userData.tl=1;}
+    else if(p.kind==='fall')fadeRoot(o,fallK);
+    else if(p.kind==='recovery')fadeRoot(o,recK);
+    else fadeRoot(o,persK);}
+   if(flip)renderer.shadowMap.needsUpdate=true;
+  }
+  function releaseTimeline(){
+   if(!tlActive)return;tlActive=false;
+   for(const [m,b] of matBase){m.opacity=b.o;if(m.transparent!==b.t){m.transparent=b.t;m.needsUpdate=true;}}
+   if(tlLine)tlLine.geometry.setDrawRange(0,Infinity);
+   for(const a of tlRouteItems||[])a.visible=true;
+   for(const o of tlDamage||[]){o.visible=true;if(!o.userData.pop&&!o.userData.fade)o.scale.set(1,1,1);}
+   for(const root of [S.personnelLayer,S.vehicleLayer,S.recoveryLayer,...S.markers.map(p=>p.object)])if(root){root.userData.tl=undefined;rootK.delete(root);}
+   renderer.shadowMap.needsUpdate=true;
+  }
+  const phaseText=()=>phaseStep<0?'Manual layers':phaseNames[phaseStep]+' · '+Math.round(phaseT/phaseMax*100)+'%';
+  function syncPlayback(){
+   const panel=$('sv-playback');if(!panel)return;const range=$('sv-phase-range'),text=phaseText();
+   put(range,'max',String(phaseMax*PHASE_RES));put(range,'value',String(Math.round(phaseT*PHASE_RES)));put(range,'disabled',false);range.setAttribute('aria-valuetext',text);
+   put($('sv-phase-label'),'textContent',text);
+   put($('sv-phase-play'),'textContent',phasePlaying?'Pause':phaseStep<0?'Play phases':phaseT>=phaseMax-.001?'Replay':'Play');$('sv-phase-play').setAttribute('aria-pressed',String(phasePlaying));
+   put($('sv-phase-exit'),'disabled',phaseStep<0);
+   panel.querySelectorAll('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',String(phaseStep===+b.dataset.phase)));
+  }
+  function setPhaseT(t){const before=phaseStep;phaseT=clamp(t,0,phaseMax);phaseStep=Math.round(phaseT);syncPlayback();if(before!==phaseStep)applySettings();else applyTimeline();}
+  function setPhase(step){phaseGlide=null;setPhaseT(step);}
+  function glideTo(step){phasePlaying=false;if(reducedMotion.matches||Math.abs(step-phaseT)<.01){setPhase(step);return;}if(phaseStep<0)setPhaseT(phaseT);phaseGlide={from:phaseT,to:step,start:performance.now(),dur:Math.max(380,Math.min(1200,Math.abs(step-phaseT)*480))};syncPlayback();}
+  function stopPlayback(){phasePlaying=false;phaseGlide=null;phaseStep=-1;syncPlayback();}
+  function updatePlayback(now){
+   if(phaseGlide){const g=phaseGlide,x=clamp((now-g.start)/g.dur,0,1);setPhaseT(g.from+(g.to-g.from)*x*x*(3-2*x));if(x>=1)phaseGlide=null;return;}
+   if(!phasePlaying){phaseLast=now;return;}
+   if(reducedMotion.matches){if(now-phaseLast<2800)return;phaseLast=now;if(phaseT>=phaseMax-.001){phasePlaying=false;syncPlayback();return;}setPhaseT(Math.min(phaseMax,Math.floor(phaseT+.001)+1));return;}
+   const dt=clamp((now-phaseLast)/1000,0,.1);phaseLast=now;
+   const next=phaseT+dt/PHASE_SECONDS;
+   if(next>=phaseMax){setPhaseT(phaseMax);phasePlaying=false;syncPlayback();return;}
+   setPhaseT(next);
+  }
   function sampleQuality(ms){if(ms<3||ms>250)return;frameSum+=ms;frameCount++;if(frameSum<1500)return;lastFps=Math.round(1000*frameCount/frameSum);frameSum=0;frameCount=0;const monitor=$('sv-render-monitor');if(monitor){monitor.hidden=!settings.performanceMonitor;monitor.textContent=lastFps+' FPS · '+tierNames[qualityTier].toUpperCase()+' · '+renderer.getPixelRatio().toFixed(2)+'×';}if(settings.quality!=='auto')return;if(lastFps<40&&qualityTier>0){qualitySamples=0;setTier(qualityTier-1);}else if(lastFps>57&&qualityTier<2){if(++qualitySamples>=3){qualitySamples=0;setTier(qualityTier+1);}}else qualitySamples=0;}
   function applySettings(){
    const recovering=recoveryActive();
@@ -140,6 +211,7 @@ async function open(id,from,opt={}){
    for(const key of ['damage','route','personnel','vehicles','fall']){const el=dlg.querySelector('[data-setting='+key+']');if(el)el.disabled=!!facility;}
    if(activeQuality!==settings.quality){activeQuality=settings.quality;qualitySamples=0;frameSum=0;frameCount=0;setTier(({performance:0,balanced:1,high:2,ultra:3,auto:2})[activeQuality]??2);}
    $('sv-render-monitor').hidden=!settings.performanceMonitor;
+   if(!facility){if(phaseStep>=0)applyTimeline();else releaseTimeline();}
    renderer.shadowMap.needsUpdate=true;
    if(selected&&!((selected.kind==='member'||selected.kind==='recovery-member')?memberVisible(selected):selected.object.visible)){selected=null;$('sv-selection').hidden=true;highlight.visible=false;labelButtons.forEach(({b})=>b.setAttribute('aria-pressed','false'));}
   }
@@ -170,7 +242,7 @@ async function open(id,from,opt={}){
     projected.copy(p.anchor).project(cam);const x=(projected.x*.5+.5)*width,y=(.5-projected.y*.5)*height;
     const valid=settings.labels&&p.object.visible&&projected.z>=-1&&projected.z<=1&&x>=24&&x<=width-24&&y>=30&&y<=height-24;
     const overlap=occupied.some(q=>Math.abs(q.x-x)<112&&Math.abs(q.y-y)<42);
-    b.hidden=!valid||(overlap&&p!==selected);if(!b.hidden){b.style.left=x+'px';b.style.top=y+'px';occupied.push({x,y});}
+    b.hidden=!valid||(overlap&&p!==selected);if(!b.hidden){b.style.left=x+'px';b.style.top=y+'px';b.style.opacity=p.object.userData.tl===undefined?'':String(p.object.userData.tl);occupied.push({x,y});}
    }
    cam.getWorldDirection(heading);const angle=(Math.atan2(heading.x,-heading.z)*180/Math.PI+S.northOffset+720)%360;$('sv-compass').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45)%8]+' '+Math.round(angle)%360+'°';
   }
@@ -203,10 +275,11 @@ async function open(id,from,opt={}){
    (S.wreckCount?'<div class="sv-geo-context"><b>'+n(S.wreckCount)+' illustrative submerged vessel'+(S.wreckCount===1?'':'s')+'</b><span>Maritime damage prop only; sinking not confirmed by the archive.</span></div>':'')+
    '<div class="sv-recorded"><span>Recorded displaced <b>'+esc(n(r.displaced))+'</b></span><span>Recorded responder casualties <b>'+esc(r.responder_fatalities==null||r.responder_injuries==null?'Not recorded':n(r.responder_fatalities+r.responder_injuries))+'</b></span></div>';
   if(!facility){
-   const playback=document.createElement('section');playback.id='sv-playback';playback.className='sv-playback';playback.innerHTML='<small>ILLUSTRATIVE PHASE PLAYBACK</small><strong id="sv-phase-label">Manual layers</strong><input type="range" id="sv-phase-range" min="0" max="'+phaseMax+'" value="0" step="1" aria-label="Reconstruction phase"><div><button type="button" id="sv-phase-play" aria-pressed="false">Play phases</button><button type="button" id="sv-phase-exit" disabled>Manual view</button></div><p>Shows available reconstruction layers in sequence, not an exact recording. Existing structural damage remains illustrative.</p>';
+   const playback=document.createElement('section');playback.id='sv-playback';playback.className='sv-playback';playback.innerHTML='<small>ILLUSTRATIVE PHASE PLAYBACK</small><strong id="sv-phase-label">Manual layers</strong><div class="sv-phase-track"><input type="range" id="sv-phase-range" min="0" max="'+phaseMax*PHASE_RES+'" value="0" step="1" aria-label="Reconstruction phase timeline"><div class="sv-phase-ticks">'+phaseNames.slice(0,phaseMax+1).map((name,i)=>'<button type="button" data-phase="'+i+'" aria-pressed="false" style="left:'+(i/phaseMax*100)+'%">'+name+'</button>').join('')+'</div></div><div><button type="button" id="sv-phase-play" aria-pressed="false">Play phases</button><button type="button" id="sv-phase-exit" disabled>Manual view</button></div><p>Drag the timeline or press play: the route, damage, personnel and recovery layers appear gradually. This is not an exact recording. Existing structural damage remains illustrative.</p>';
    $('nk-site-info').prepend(playback);
-   $('sv-phase-play').addEventListener('click',()=>{if(phasePlaying){phasePlaying=false;syncPlayback();return;}if(phaseStep<0||phaseStep>=phaseMax)setPhase(0);phasePlaying=true;phaseLast=performance.now();syncPlayback();});
-   $('sv-phase-range').addEventListener('input',e=>{phasePlaying=false;setPhase(+e.target.value);});
+   $('sv-phase-play').addEventListener('click',()=>{phaseGlide=null;if(phasePlaying){phasePlaying=false;syncPlayback();return;}if(phaseStep<0||phaseT>=phaseMax-.001)setPhase(0);phasePlaying=true;phaseLast=performance.now();syncPlayback();});
+   $('sv-phase-range').addEventListener('input',e=>{phasePlaying=false;setPhase(+e.target.value/PHASE_RES);});
+   playback.querySelector('.sv-phase-ticks').addEventListener('click',e=>{const b=e.target.closest('[data-phase]');if(b)glideTo(+b.dataset.phase);});
    $('sv-phase-exit').addEventListener('click',()=>{stopPlayback();applySettings();});
   }
   const hold=k=>session.held.has(k)||session.pad.has(k);

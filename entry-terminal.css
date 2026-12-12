@@ -24,6 +24,8 @@ body.entry-locked:not(.entry-unlocking) { padding:0; background:#141414; }
 }
 .entry-mast-mark {
   display:grid;place-items:center;width:42px;height:44px;flex-shrink:0;
+  /* optical centring: optical-centre.js sets --mx / --my from the digit's real ink in the visitor's font */
+  padding:max(0px,calc(var(--my,0px)*2)) max(0px,calc(var(--mx,0px)*-2)) max(0px,calc(var(--my,0px)*-2)) max(0px,calc(var(--mx,0px)*2));
   background:var(--entry-yellow);color:#171717;
   clip-path:polygon(0 0,100% 0,100% 75%,75% 100%,0 100%);
   font:900 italic 34px/1 Impact,'Arial Black',Arial,sans-serif;
